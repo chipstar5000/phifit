@@ -15,7 +15,7 @@ export default async function Dashboard() {
   const [user, seasons] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { displayName: true, recoveryHash: true },
+      select: { displayName: true },
     }),
     prisma.challenge.findMany({
       where: { participants: { some: { userId } } },
@@ -144,14 +144,6 @@ export default async function Dashboard() {
               Set up a season <ArrowRight size={18} />
             </Link>
           </section>
-        )}
-        {!user.recoveryHash && (
-          <p className="notice">
-            Keep your account accessible.{" "}
-            <Link className="textlink" href="/account">
-              Set a password or save a recovery code
-            </Link>
-          </p>
         )}
         {!!past.length && (
           <section className="panel stack">

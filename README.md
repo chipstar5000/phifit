@@ -6,7 +6,7 @@ FriendlyFit runs weekly fitness competitions with friends. The app uses Next.js 
 
 ## Run a season
 
-1. Sign in with your existing email and PIN or password. New accounts use passwords. Store your one-time recovery code privately. Account settings let you change your name, replace your PIN with a password or rotate your recovery code.
+1. Create an account with your name, email and a six-digit PIN. Returning players can sign in with their existing email and PIN. If you previously set a password, select **Use a previous password**, then switch to a PIN in **Account**. For help, select **Forgot PIN?** on the sign-in screen.
 2. Select **New season** for a ten-week starter with five editable tasks and a target of three per week. **Run it again** copies an earlier season’s scoring rules, tasks and prize settings into an editable form. It starts with the organizer as the only player. Review the scoring mode, date and optional buy-in before saving.
 3. In **Consistency**, every week with at least the target number of distinct tasks counts once. Total points across all locked weeks break ties. In **Classic**, total points alone decide the season. Weekly prizes use weekly points in both modes. A gap ends the current streak without deducting earlier weeks. Only closed weeks count toward the final standings.
 4. Share an invite link privately. Replacing or disabling the link invalidates the old one. Players can join after kickoff, which can change the displayed pool. Players cannot be removed after kickoff. Finalize scoring and prize settings before the first week. Tasks freeze with the first check-in or locked week.
@@ -32,4 +32,4 @@ npm run dev
 
 - `npm run lint`, `npm test` and `npm run build` check code, scoring and Eastern calendar boundaries.
 - For integration tests, run `npm run start -- -H 127.0.0.1 -p 3317` after the build. In a second shell with the same exported variables, run `npm run test:integration`. The tests create synthetic accounts, seasons, and ledger entries and run week rollover. They require a disposable database named friendlyfit at 127.0.0.1.
-- Test with two isolated browser profiles. Register the host, create a season starting today, create a link, register a second account via the link, join, check off tasks, review standings, change a password, sign out, and recover with the saved code.
+- Test with two isolated browser profiles. Register the host, create a season starting today, create a link, register a second account via the link, join, check off tasks, review standings, change a PIN, sign out, and recover with a one-time code. Use a local test inbox or the private operator command for local testing.

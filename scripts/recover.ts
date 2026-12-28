@@ -1,5 +1,6 @@
 import { prisma } from "../lib/prisma";
-import { emailAddress, issueReset } from "../lib/credentials";
+import { emailAddress } from "../lib/credentials";
+import { issueReset } from "../lib/recovery";
 async function main() {
   if (!process.stdout.isTTY || !process.argv.includes("--verified"))
     throw new Error(
@@ -11,7 +12,7 @@ async function main() {
     select: { id: true, sessionVersion: true },
   });
   console.log(
-    "Private recovery code (30 minutes)",
+    "Private recovery code (10 minutes)",
     await issueReset(user.id, user.sessionVersion),
   );
 }

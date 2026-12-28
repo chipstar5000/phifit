@@ -1,5 +1,5 @@
 import { setSessionCookie } from "@/lib/auth";
-import { emailAddress, passwordHash, newCode, digest } from "@/lib/credentials";
+import { emailAddress, hashPin } from "@/lib/credentials";
 import { ensureConnected, prisma } from "@/lib/prisma";
 import { limit } from "@/lib/rate-limit";
 import { failure, requireValue } from "@/lib/http";
@@ -15,20 +15,18 @@ export async function POST(request: Request) {
     );
     await ensureConnected();
     await limit("signup:" + email);
-    const pinHash = await passwordHash(body.password),
-      recovery = newCode();
+    const pinHash = await hashPin(body.pin);
     const user = await prisma.user.create({
       data: {
         email,
         displayName: body.displayName.trim(),
         pinHash,
-        recoveryHash: digest(recovery),
         lastLoginAt: new Date(),
       },
     });
     await setSessionCookie(user);
     return Response.json(
-      { success: true, recovery },
+      { success: true },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {

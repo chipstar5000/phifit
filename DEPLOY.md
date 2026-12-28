@@ -2,19 +2,19 @@
 
 ## Account recovery
 
-A player who knows their PIN can keep using it. To upgrade, sign in, open **Account**, and use **Change password**. Replacing a password or recovery code signs other sessions out.
+New accounts use a six-digit PIN. Existing PINs still work. A player with a password can select **Use a previous password**, sign in, then switch to a PIN under **Account**. Changing a PIN revokes other sessions. Resetting it revokes every session and invalidates earlier codes.
 
-A player who forgot their login can use [Recover your account](https://phifit.vercel.app/recover) with their email and a saved one-time recovery code. After resetting, sign in again and generate a fresh code in Account.
+For [PIN recovery](https://phifit.vercel.app/recover), configure a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and set `RESEND_API_KEY` and `EMAIL_FROM` in the Vercel production environment. Use a sending-only key for the domain and a sender such as `FriendlyFit <codes@friendlyfit.boydf.am>`. Redeploy after setting both variables. Keep the sender disabled until verification succeeds.
 
-For a returning player who never saved a code, the service operator can issue a short-lived code. Verify the player through a private channel you already know belongs to them. In a private terminal in the project, with the intended database configured, run the following with the verified email substituted.
+Players enter their account email and select **Email me a code**. The latest six-digit code works once for ten minutes. Requests have the same response whether an account exists or not. Each email address gets at most one request per minute and three per 15 minutes. Check server logs for delivery errors if email is delayed. Previously saved backup codes still work under **I already have a code** until the PIN changes.
+
+Without a sender the recovery page accepts existing backup codes and operator-issued codes. If a player cannot get email, the service operator can issue a code. Verify the player through a private channel you already know belongs to them. In a private terminal in the project, with the intended database configured, run the following with the verified email substituted.
 
 ```sh
 npm run recover -- player@example.com --verified
 ```
 
-Share the resulting code only with the verified account holder. It expires after 30 minutes. Never paste codes in issues or group chats. No organizer automatically has access to other accounts.
-
-Optional automated delivery uses [Resend](https://resend.com/docs/api-reference/emails/send-email). Set both `RESEND_API_KEY` and `EMAIL_FROM` for a verified sender on Vercel, then redeploy. Without both, the recovery screen offers saved and host-issued codes only. The service uses a one-time code and a generic response to requests. See [OWASP’s recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+Share the resulting code only with the verified account holder. It expires after 10 minutes. Never paste codes in issues or group chats. No organizer automatically has access to other accounts.
 
 ## Vercel
 

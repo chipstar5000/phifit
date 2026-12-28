@@ -1,5 +1,6 @@
 import { Brand } from "./shell";
-import Access from "./access";
+import Access, { Recovery } from "./access";
+import { emailRecoveryEnabled, lifetimeMinutes } from "@/lib/recovery";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 export type Query = Promise<{
@@ -24,18 +25,25 @@ export async function Entry({
   return (
     <main className="entry stack">
       <Brand href="/" />
-      <Access
-        mode={mode}
-        back={back}
-        message={
-          q.reset
-            ? "Password updated. Sign in and save a new recovery code in Account."
-            : q.logout
-              ? "Signed out."
-              : ""
-        }
-        mail={!!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM)}
-      />
+      {mode === "reset" ? (
+        <Recovery
+          back={back}
+          mail={emailRecoveryEnabled()}
+          minutes={lifetimeMinutes}
+        />
+      ) : (
+        <Access
+          mode={mode}
+          back={back}
+          message={
+            q.reset === "success"
+              ? "PIN updated. Sign in with your new PIN."
+              : q.logout
+                ? "Signed out."
+                : ""
+          }
+        />
+      )}
     </main>
   );
 }

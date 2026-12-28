@@ -9,12 +9,12 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const email = emailAddress(body.email),
-      password = body.password ?? body.pin;
+      password = body.pin ?? body.password;
     requireValue(
       typeof password === "string" &&
         password.length &&
         Buffer.byteLength(password) <= 72,
-      "Enter your password or PIN.",
+      "Enter your PIN.",
     );
     await ensureConnected();
     await limit("login:" + email);
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       user?.pinHash ??
         "$2b$12$JH3U3.187Ox5eW66T3QT8uknW9ZJNBaTFeu9w4EMO5psnaZOuB8hW",
     );
-    requireValue(user && valid, "Check your email and password or PIN.", 401);
+    requireValue(user && valid, "Check your email and PIN.", 401);
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },

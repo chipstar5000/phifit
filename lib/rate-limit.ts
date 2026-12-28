@@ -4,10 +4,10 @@ import { requireValue } from "./http";
 
 const keyFor = (identifier: string) =>
   createHash("sha256").update(identifier).digest("hex");
-export async function limit(identifier: string, max = 5) {
+export async function limit(identifier: string, max = 5, windowMs = 900000) {
   const key = keyFor(identifier);
   const now = new Date(),
-    until = new Date(+now + 900000);
+    until = new Date(+now + windowMs);
   const [row] = await prisma.$queryRaw<{ count: number }[]>`
  INSERT INTO "Attempt" ("key","count","expiresAt") VALUES (${key},1,${until})
  ON CONFLICT ("key") DO UPDATE SET
@@ -16,7 +16,9 @@ export async function limit(identifier: string, max = 5) {
  RETURNING "count"`;
   requireValue(
     row.count <= max,
-    "Too many attempts. Please wait 15 minutes.",
+    windowMs === 60_000
+      ? "Please wait a minute before requesting another code."
+      : "Too many attempts. Please wait 15 minutes.",
     429,
   );
 }

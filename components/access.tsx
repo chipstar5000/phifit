@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, Copy, Check } from "lucide-react";
 
 export function CopyButton({ text }: { text: string }) {
@@ -34,18 +34,24 @@ function Secret({
   fresh?: boolean;
 }) {
   const [visible, set] = useState(false);
+  const [previousPassword, setPreviousPassword] = useState(false);
   return (
     <div className="field">
-      <label htmlFor={name}>{label}</label>
+      <label htmlFor={name}>
+        {previousPassword ? "Previous password" : label}
+      </label>
       <div className="secret">
         <input
           id={name}
           name={name}
           required
           type={visible ? "text" : "password"}
-          autoComplete={fresh ? "new-password" : "current-password"}
-          minLength={fresh ? 12 : 4}
-          maxLength={72}
+          autoComplete={fresh ? "off" : "current-password"}
+          inputMode={previousPassword ? "text" : "numeric"}
+          pattern={fresh ? "[0-9]{6}" : undefined}
+          title={fresh ? "Use exactly 6 digits" : undefined}
+          minLength={fresh ? 6 : 4}
+          maxLength={fresh ? 6 : 72}
         />
         <button
           type="button"
@@ -55,87 +61,81 @@ function Secret({
           {visible ? <EyeOff size={19} /> : <Eye size={19} />}
         </button>
       </div>
-      {fresh && (
-        <small>Use at least 12 characters. A few words work well.</small>
+      {fresh ? (
+        label === "New PIN" && <small>Choose 6 digits.</small>
+      ) : (
+        <button
+          type="button"
+          className="textlink mt-2"
+          onClick={() => {
+            setPreviousPassword(!previousPassword);
+            set(false);
+          }}
+        >
+          {previousPassword ? "Use a PIN" : "Use a previous password"}
+        </button>
       )}
     </div>
   );
 }
-type Mode = "login" | "register" | "reset" | "change" | "name" | "rotate";
+function returnQuery(back: string) {
+  return back === "/dashboard" ? "" : "?redirect=" + encodeURIComponent(back);
+}
+async function submit(action: string, data: object) {
+  const response = await fetch("/api/auth/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(result?.error || "Please try again.");
+  }
+}
+
+type Mode = "login" | "register" | "change" | "name";
 const titles = {
   login: "Welcome back",
   register: "Create your account",
-  reset: "Recover your account",
-  change: "Change password",
+  change: "Change PIN",
   name: "Profile",
-  rotate: "Replace recovery code",
 };
 const actions = {
   login: "Sign in",
   register: "Create account",
-  reset: "Reset password",
-  change: "Save password",
+  change: "Save PIN",
   name: "Save profile",
-  rotate: "Generate new code",
 };
 export default function Access({
   mode,
   back = "/dashboard",
-  mail = false,
   name = "",
   message = "",
 }: {
   mode: Mode;
   back?: string;
-  mail?: boolean;
   name?: string;
   message?: string;
 }) {
   const router = useRouter();
-  const [code, setCode] = useState(""),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(message),
     [error, setError] = useState("");
-  const query =
-    back === "/dashboard" ? "" : "?redirect=" + encodeURIComponent(back);
-  const profile = ["change", "rotate", "name"].includes(mode);
-  const login = mode === "login",
-    reset = mode === "reset";
-  async function send(form: HTMLFormElement, forgot = false) {
+  const query = returnQuery(back);
+  const profile = mode === "change" || mode === "name";
+  const login = mode === "login";
+  async function send(form: HTMLFormElement) {
     if (busy) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const data = Object.fromEntries(new FormData(form));
-      const response = await fetch(
-        "/api/auth/" + (forgot ? "forgot" : profile ? "change" : mode),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            forgot
-              ? { email: data.email }
-              : { ...data, rotate: mode === "rotate" },
-          ),
-        },
+      await submit(
+        profile ? "change" : mode,
+        Object.fromEntries(new FormData(form)),
       );
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Please try again.");
-      if (forgot) {
-        setNotice(
-          "If you have an account, check your inbox for a code. It expires in 30 minutes.",
-        );
-        return;
-      }
-      if (login) {
+      if (!profile) {
         router.push(back);
-        return;
-      }
-      if (reset) {
-        router.push(
-          "/login?reset=success" + (query ? "&" + query.slice(1) : ""),
-        );
         return;
       }
       if (mode === "name") {
@@ -143,35 +143,13 @@ export default function Access({
         return;
       }
       form.reset();
-      setCode(result.recovery);
+      setNotice("PIN updated. Your other devices have been signed out.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       setBusy(false);
     }
   }
-  if (code)
-    return (
-      <section className="panel stack">
-        <p className="tag">
-          {mode === "register"
-            ? "Account created"
-            : mode === "rotate"
-              ? "Code replaced"
-              : "Password updated"}
-        </p>
-        <h2>Save this recovery code</h2>
-        <p>
-          Keep this in your password manager. It works once if you forget your
-          password. Any previous code has expired.
-        </p>
-        <code>{code}</code>
-        <CopyButton text={code} />
-        <a className="btn" href={profile ? "/account" : back}>
-          Continue
-        </a>
-      </section>
-    );
   return (
     <form
       className="panel stack"
@@ -185,18 +163,6 @@ export default function Access({
         <p className="muted">
           Returning from PhiFit? Use your existing email and PIN.
         </p>
-      )}
-      {reset && (
-        <p>
-          Use the recovery code you saved
-          {mail
-            ? " or request one by email"
-            : ". If you never saved one, ask the host to verify your identity privately and issue a 30-minute code"}
-          .
-        </p>
-      )}
-      {mode === "rotate" && (
-        <p>Replace a lost code. This signs out other devices.</p>
       )}
       {(mode === "register" || mode === "name") && (
         <label>
@@ -223,55 +189,23 @@ export default function Access({
           />
         </label>
       )}
-      {reset && mail && (
-        <button
-          className="btn ghost"
-          type="button"
-          disabled={busy}
-          onClick={(e) => {
-            const f = e.currentTarget.form!;
-            if (
-              (
-                f.elements.namedItem("email") as HTMLInputElement
-              ).reportValidity()
-            )
-              send(f, true);
-          }}
-        >
-          Email me a code
-        </button>
-      )}
-      {reset && (
-        <label>
-          Recovery code
-          <input
-            name="code"
-            autoComplete="one-time-code"
-            spellCheck={false}
-            autoCapitalize="none"
-            required
-          />
-        </label>
-      )}
-      {profile && mode !== "name" && (
-        <Secret name="current" label="Current password or PIN" />
-      )}
-      {mode !== "name" && mode !== "rotate" && (
+      {mode === "change" && <Secret name="current" label="Current PIN" />}
+      {mode !== "name" && (
         <Secret
-          name="password"
+          name="pin"
           label={
             login
-              ? "Password or PIN"
+              ? "PIN"
               : mode === "register"
-                ? "Password"
-                : "New password"
+                ? "Choose a 6-digit PIN"
+                : "New PIN"
           }
           fresh={!login}
         />
       )}
       {login && (
         <Link className="textlink" href={"/recover" + query}>
-          Forgot password or PIN?
+          Forgot PIN?
         </Link>
       )}
       {error && (
@@ -292,13 +226,185 @@ export default function Access({
           className="textlink center"
           href={(login ? "/register" : "/login") + query}
         >
-          {login
-            ? "New here? Create an account"
-            : reset
-              ? "Back to sign in"
-              : "Already a member? Sign in"}
+          {login ? "New here? Create an account" : "Already a member? Sign in"}
         </Link>
       )}
+    </form>
+  );
+}
+
+export function Recovery({
+  back,
+  mail,
+  minutes,
+}: {
+  back: string;
+  mail: boolean;
+  minutes: number;
+}) {
+  const router = useRouter();
+  const query = returnQuery(back);
+  const [step, setStep] = useState<"request" | "sent" | "manual">(
+    mail ? "request" : "manual",
+  );
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const [resend, setResend] = useState(false);
+  const request = step === "request";
+
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  async function send(action: "forgot" | "reset", form: HTMLFormElement) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "forgot") {
+        await submit("forgot", { email });
+        setResend(!request);
+        setStep("sent");
+        setSeconds(60);
+        const input = form.elements.namedItem(
+          "code",
+        ) as HTMLInputElement | null;
+        if (input) {
+          input.value = "";
+          input.focus();
+        }
+      } else {
+        await submit("reset", Object.fromEntries(new FormData(form)));
+        router.replace(
+          "/login?reset=success" + (query ? "&" + query.slice(1) : ""),
+        );
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="panel stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(request ? "forgot" : "reset", e.currentTarget);
+      }}
+    >
+      <h2>{step === "sent" ? "Check your email" : "Reset your PIN"}</h2>
+      {step === "sent" ? (
+        <div className="stack tight">
+          <p role="status" className="muted">
+            If <strong className="break-all">{email}</strong> matches an
+            account, you’ll get {resend ? "a new" : "a"} 6-digit code. It
+            expires in {minutes} minutes.
+          </p>
+          <input
+            name="email"
+            type="hidden"
+            value={email}
+            autoComplete="username"
+          />
+          <button
+            className="textlink self-start"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setStep("request");
+              setError("");
+            }}
+          >
+            Change email
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="muted">
+            {request
+              ? "Enter your account email and we’ll send you a 6-digit code."
+              : mail
+                ? "Enter your email and the code you already have."
+                : "Ask your host for a 6-digit code in a private message. A previously saved recovery code also works."}
+          </p>
+          <label>
+            Email
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              readOnly={busy}
+              required
+            />
+          </label>
+        </>
+      )}
+      {!request && (
+        <>
+          <label>
+            {step === "sent" ? "6-digit code" : "Recovery code"}
+            <input
+              type="text"
+              name="code"
+              inputMode={step === "sent" ? "numeric" : "text"}
+              autoComplete="one-time-code"
+              autoFocus={step === "sent"}
+              maxLength={step === "sent" ? 6 : 32}
+              spellCheck={false}
+              autoCapitalize="none"
+              required
+            />
+          </label>
+          <Secret name="pin" label="New PIN" fresh />
+        </>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      <button className="btn" disabled={busy}>
+        {busy ? "Please wait…" : request ? "Email me a code" : "Reset PIN"}
+      </button>
+      {step === "sent" ? (
+        <div className="stack tight center">
+          <p className="muted">No email? Check your spam folder.</p>
+          <button
+            className="textlink"
+            type="button"
+            disabled={busy || seconds > 0}
+            onClick={(e) => send("forgot", e.currentTarget.form!)}
+          >
+            {seconds ? "Resend code in " + seconds + "s" : "Resend code"}
+          </button>
+        </div>
+      ) : (
+        mail && (
+          <button
+            className="textlink"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setStep(request ? "manual" : "request");
+              setError("");
+            }}
+          >
+            {request ? "I already have a code" : "Request a code by email"}
+          </button>
+        )
+      )}
+      <Link className="textlink center" href={"/login" + query}>
+        Back to sign in
+      </Link>
     </form>
   );
 }

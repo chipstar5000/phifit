@@ -1,5 +1,6 @@
 import { clearSession } from "@/lib/auth";
-import { emailAddress, passwordHash, digest } from "@/lib/credentials";
+import { resetDigest } from "@/lib/recovery";
+import { emailAddress, hashPin } from "@/lib/credentials";
 import { ensureConnected, prisma } from "@/lib/prisma";
 import { limit, clearLimit } from "@/lib/rate-limit";
 import { failure, requireValue } from "@/lib/http";
@@ -7,20 +8,20 @@ export async function POST(request: Request) {
   try {
     const body = await request.json(),
       email = emailAddress(body.email);
-    const invalid = "This code or email is incorrect, or the code expired.";
-    requireValue(
-      typeof body.code === "string" && body.code.trim().length === 32,
-      invalid,
-    );
+    const invalid =
+      "That code is incorrect or expired. Use your latest code or request a new one.";
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    requireValue(/^(?:[0-9]{6}|[a-zA-Z0-9_-]{32})$/.test(code), invalid);
     await ensureConnected();
-    await limit("reset:" + email, 8);
-    const pinHash = await passwordHash(body.password);
-    const hash = digest(body.code.trim());
+    await limit("reset:" + email, 5);
+    const pinHash = await hashPin(body.pin);
+
     await prisma.$transaction(async (tx) => {
       const [user] = await tx.$queryRaw<
-        { id: string; recoveryHash: string | null }[]
-      >`SELECT id,"recoveryHash" FROM "User" WHERE email=${email} FOR UPDATE`;
+        { id: string; sessionVersion: number; recoveryHash: string | null }[]
+      >`SELECT id,"sessionVersion","recoveryHash" FROM "User" WHERE email=${email} FOR UPDATE`;
       requireValue(user, invalid);
+      const hash = resetDigest(user.id, user.sessionVersion, code);
       const reset = await tx.passwordReset.findFirst({
         where: { userId: user.id, digest: hash, expiresAt: { gt: new Date() } },
       });
