@@ -4,7 +4,7 @@
 
 New accounts use a six-digit PIN. Existing PINs still work. A player with a password can select **Use a previous password**, sign in, then switch to a PIN under **Account**. Changing a PIN revokes other sessions. Resetting it revokes every session and invalidates earlier codes.
 
-For [PIN recovery](https://phifit.vercel.app/recover), configure a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and set `RESEND_API_KEY` and `EMAIL_FROM` in the Vercel production environment. Use a sending-only key for the domain and a sender such as `FriendlyFit <codes@friendlyfit.boydf.am>`. Redeploy after setting both variables. Keep the sender disabled until verification succeeds.
+For [PIN recovery](https://phifit.vercel.app/recover), configure a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) and set `RESEND_API_KEY` and `EMAIL_FROM` in the Vercel production environment. Use a sending-only key restricted to `friendlyfit.chipstar.net` and set the sender to `FriendlyFit <codes@friendlyfit.chipstar.net>`. This subdomain is for outgoing email only. The site stays at `phifit.vercel.app`. Redeploy after setting both variables. Keep the sender disabled until verification succeeds.
 
 Players enter their account email and select **Email me a code**. The latest six-digit code works once for ten minutes. Requests have the same response whether an account exists or not. Each email address gets at most one request per minute and three per 15 minutes. Check server logs for delivery errors if email is delayed. Previously saved backup codes still work under **I already have a code** until the PIN changes.
 
@@ -28,4 +28,4 @@ For the upgrade from the 2026 schema, `prisma/upgrades/2027.sql` adds fields and
 
 Legacy challenge dates and all prior scores and tokens remain unchanged. The app treats seasons with all weeks locked as past seasons. New seasons record COMPLETED at the last lock. The old date-repair scripts belong to the original UTC implementation and must not be used to reschedule new seasons.
 
-If an app rollback is needed, revert the code to the previous deployment while retaining the added database columns and tables. The 2026 client does not accept new passwords, so restore support for the updated sign-in screen before inviting users to log in.
+If an app rollback is needed, revert the code to the previous deployment while retaining the added database columns and tables. Keep the sign-in screen compatible with previous PINs and passwords before inviting players to log in.
