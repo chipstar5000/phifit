@@ -1,7 +1,8 @@
+import { requireValue, failure } from "@/lib/http";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { generateWeeks, WeekData } from "@/lib/weeks";
+import { schedule, settings, goal, taskList } from "@/lib/season";
 
 // GET /api/challenges - List user's challenges
 export async function GET() {
@@ -28,7 +29,6 @@ export async function GET() {
         organizer: {
           select: {
             displayName: true,
-            email: true,
           },
         },
         participants: {
@@ -37,7 +37,6 @@ export async function GET() {
               select: {
                 id: true,
                 displayName: true,
-                email: true,
               },
             },
           },
@@ -46,6 +45,7 @@ export async function GET() {
           select: {
             participants: true,
             taskTemplates: true,
+            weeks: { where: { status: { not: "LOCKED" } } },
           },
         },
       },
@@ -54,123 +54,43 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ challenges });
+    return NextResponse.json({
+      challenges: challenges.map((c) => ({
+        ...c,
+        status:
+          c.status === "ACTIVE" && !c._count.weeks ? "COMPLETED" : c.status,
+      })),
+    });
   } catch (error) {
     console.error("Get challenges error:", error);
     return NextResponse.json(
       { error: "Failed to fetch challenges" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
 
-// POST /api/challenges - Create a new challenge
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const {
-      name,
-      description,
-      startDate,
-      numberOfWeeks,
-      buyInAmount,
-      weeklyPrizePercent,
-      grandPrizePercent,
-      tokenChampPrizePercent,
-    } = body;
-
-    // Validation
-    if (!name || name.trim().length < 3) {
-      return NextResponse.json(
-        { error: "Challenge name must be at least 3 characters" },
-        { status: 400 }
-      );
-    }
-
-    if (!startDate) {
-      return NextResponse.json(
-        { error: "Start date is required" },
-        { status: 400 }
-      );
-    }
-
-    const start = new Date(startDate);
-    if (isNaN(start.getTime())) {
-      return NextResponse.json(
-        { error: "Invalid start date" },
-        { status: 400 }
-      );
-    }
-
-    if (!numberOfWeeks || numberOfWeeks < 1 || numberOfWeeks > 52) {
-      return NextResponse.json(
-        { error: "Number of weeks must be between 1 and 52" },
-        { status: 400 }
-      );
-    }
-
-    // Validate prize percentages
-    const weeklyPercent = weeklyPrizePercent ? parseFloat(weeklyPrizePercent) : 0;
-    const grandPercent = grandPrizePercent ? parseFloat(grandPrizePercent) : 0;
-    const tokenPercent = tokenChampPrizePercent ? parseFloat(tokenChampPrizePercent) : 0;
-
-    const totalPercentAllocated = (weeklyPercent * parseInt(numberOfWeeks)) + grandPercent + tokenPercent;
-
-    if (totalPercentAllocated > 100) {
-      return NextResponse.json(
-        { error: `Total prize allocation (${totalPercentAllocated.toFixed(1)}%) exceeds 100%` },
-        { status: 400 }
-      );
-    }
-
-    // Create challenge
+    requireValue(session, "Sign in first.", 401);
+    const b = await request.json();
+    const { weeks, startDate } = schedule(b.startDate, b.numberOfWeeks);
+    const tasks = taskList(b.tasks ?? []);
     const challenge = await prisma.challenge.create({
       data: {
-        name: name.trim(),
-        description: description?.trim() || "",
-        startDate: start,
-        numberOfWeeks: parseInt(numberOfWeeks),
-        buyInAmount: buyInAmount ? parseFloat(buyInAmount) : 0,
-        weeklyPrizePercent: weeklyPercent,
-        grandPrizePercent: grandPercent,
-        tokenChampPrizePercent: tokenPercent,
+        ...settings(b, weeks.length),
+        numberOfWeeks: weeks.length,
+        startDate,
+        weeklyGoal: goal(b.weeklyGoal, tasks.length),
         organizerUserId: session.userId,
-        status: "ACTIVE",
+        participants: { create: { userId: session.userId, buyInPaid: true } },
+        weeks: { create: weeks },
+        taskTemplates: { create: tasks },
       },
     });
-
-    // Add organizer as participant
-    await prisma.participant.create({
-      data: {
-        challengeId: challenge.id,
-        userId: session.userId,
-        buyInPaid: true,
-      },
-    });
-
-    // Generate weeks
-    const weeksData = generateWeeks(start, parseInt(numberOfWeeks));
-    await prisma.week.createMany({
-      data: weeksData.map((week: WeekData) => ({
-        challengeId: challenge.id,
-        weekIndex: week.weekIndex,
-        startDate: week.startDate,
-        endDate: week.endDate,
-        status: week.status,
-      })),
-    });
-
-    return NextResponse.json({ challenge }, { status: 201 });
-  } catch (error) {
-    console.error("Create challenge error:", error);
-    return NextResponse.json(
-      { error: "Failed to create challenge" },
-      { status: 500 }
-    );
+    return Response.json({ challenge }, { status: 201 });
+  } catch (e) {
+    return failure(e);
   }
 }

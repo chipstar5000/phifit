@@ -87,7 +87,7 @@ export default function WeekAdminGrid({
             taskTemplateId: taskId,
             completed: newCompletedState,
           }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -100,12 +100,16 @@ export default function WeekAdminGrid({
       // Update local state optimistically
       if (newCompletedState && data.completion) {
         setCompletions((prev) => [
-          ...prev.filter((c) => !(c.userId === userId && c.taskTemplateId === taskId)),
+          ...prev.filter(
+            (c) => !(c.userId === userId && c.taskTemplateId === taskId),
+          ),
           data.completion,
         ]);
       } else {
         setCompletions((prev) =>
-          prev.filter((c) => !(c.userId === userId && c.taskTemplateId === taskId))
+          prev.filter(
+            (c) => !(c.userId === userId && c.taskTemplateId === taskId),
+          ),
         );
       }
 
@@ -137,7 +141,7 @@ export default function WeekAdminGrid({
               className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm"
             >
               {/* Participant Header */}
-              <div className="flex items-start justify-between mb-4 pb-3 border-b border-gray-200">
+              <div className="flex items-start justify-between gap-3 mb-4 pb-3 border-b border-gray-200">
                 <div>
                   <div className="font-semibold text-gray-900">
                     {participant.user.displayName}
@@ -146,7 +150,7 @@ export default function WeekAdminGrid({
                     {participant.user.email}
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0">
                   <div className="text-2xl font-bold text-gray-900">
                     {userPoints}
                   </div>
@@ -161,7 +165,8 @@ export default function WeekAdminGrid({
                   const completion = completionMap.get(cellKey);
                   const isCompleted = !!completion;
                   const isLoading = loadingCell === cellKey;
-                  const isOrganizerEdit = completion?.source === "ORGANIZER_EDIT";
+                  const isOrganizerEdit =
+                    completion?.source === "ORGANIZER_EDIT";
 
                   return (
                     <div key={task.id} className="flex items-center gap-3">
@@ -171,14 +176,20 @@ export default function WeekAdminGrid({
                           {task.name}
                         </div>
                         <div className="text-xs text-gray-500">
-                          {task.points} points
+                          {task.points} {task.points === 1 ? "point" : "points"}
                         </div>
                       </div>
 
                       {/* Toggle Button */}
                       <button
-                        onClick={() => handleToggle(participant.userId, task.id)}
-                        disabled={isLoading}
+                        onClick={() =>
+                          handleToggle(participant.userId, task.id)
+                        }
+                        aria-label={
+                          participant.user.displayName + " · " + task.name
+                        }
+                        aria-pressed={isCompleted}
+                        disabled={loadingCell !== null}
                         className={`flex-shrink-0 w-16 h-16 rounded-lg transition-all active:scale-95 ${
                           isCompleted
                             ? isOrganizerEdit
@@ -210,7 +221,9 @@ export default function WeekAdminGrid({
                         ) : isCompleted ? (
                           <svg
                             className={`w-8 h-8 mx-auto ${
-                              isOrganizerEdit ? "text-yellow-700" : "text-green-700"
+                              isOrganizerEdit
+                                ? "text-yellow-700"
+                                : "text-green-700"
                             }`}
                             fill="none"
                             stroke="currentColor"
@@ -324,7 +337,11 @@ export default function WeekAdminGrid({
                             }
                             onMouseEnter={() => setHoveredCell(cellKey)}
                             onMouseLeave={() => setHoveredCell(null)}
-                            disabled={isLoading}
+                            aria-label={
+                              participant.user.displayName + " · " + task.name
+                            }
+                            aria-pressed={isCompleted}
+                            disabled={loadingCell !== null}
                             className={`w-full h-12 rounded-lg transition-colors ${
                               isCompleted
                                 ? isOrganizerEdit
@@ -332,7 +349,9 @@ export default function WeekAdminGrid({
                                   : "bg-green-100 hover:bg-green-200 border-2 border-green-300"
                                 : "bg-gray-50 hover:bg-gray-100 border-2 border-gray-200"
                             } ${
-                              isLoading ? "opacity-50 cursor-wait" : "cursor-pointer"
+                              isLoading
+                                ? "opacity-50 cursor-wait"
+                                : "cursor-pointer"
                             }`}
                           >
                             {isLoading ? (
@@ -401,7 +420,7 @@ export default function WeekAdminGrid({
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-4 text-sm text-gray-600 pt-2 border-t">
+      <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 pt-2 border-t">
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 rounded bg-green-100 border-2 border-green-300" />
           <span>Participant completed</span>
@@ -417,7 +436,8 @@ export default function WeekAdminGrid({
       </div>
 
       <p className="text-sm text-gray-500 italic">
-        Click any cell to toggle completion. Hover over completed cells to see audit info.
+        Click any cell to toggle completion. Hover over completed cells to see
+        audit info.
       </p>
     </div>
   );

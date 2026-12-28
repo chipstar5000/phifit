@@ -1,3 +1,5 @@
+import { Header } from "@/components/shell";
+import { weekLabel } from "@/lib/weeks";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -89,7 +91,7 @@ export default async function WeekAdminPage({
       orderBy: { order: "asc" },
     }),
     prisma.completion.findMany({
-      where: { weekId },
+      where: { weekId, challengeId },
       include: {
         user: {
           select: {
@@ -112,7 +114,7 @@ export default async function WeekAdminPage({
       },
     }),
     prisma.week.findUnique({
-      where: { id: weekId },
+      where: { id: weekId, challengeId },
       select: {
         id: true,
         weekIndex: true,
@@ -144,10 +146,12 @@ export default async function WeekAdminPage({
 
   // Calculate stats
   const pointsByUser = new Map<string, number>();
-  completions.forEach((c: { userId: string; taskTemplate: { points: number } }) => {
-    const current = pointsByUser.get(c.userId) || 0;
-    pointsByUser.set(c.userId, current + c.taskTemplate.points);
-  });
+  completions.forEach(
+    (c: { userId: string; taskTemplate: { points: number } }) => {
+      const current = pointsByUser.get(c.userId) || 0;
+      pointsByUser.set(c.userId, current + c.taskTemplate.points);
+    },
+  );
 
   const completionsByUser = new Map<string, Set<string>>();
   completions.forEach((c: { userId: string; taskTemplateId: string }) => {
@@ -158,7 +162,7 @@ export default async function WeekAdminPage({
   });
 
   const perfectWeekCount = Array.from(completionsByUser.values()).filter(
-    (taskSet) => taskSet.size === tasks.length
+    (taskSet) => taskSet.size === tasks.length,
   ).length;
 
   const averagePoints =
@@ -169,29 +173,24 @@ export default async function WeekAdminPage({
 
   // Detect perfect weeks
   const perfectWeekUserIds = await detectPerfectWeeks(challengeId, weekId);
+  const awards =
+    week.status === "LOCKED"
+      ? await prisma.tokenLedger.findMany({
+          where: { challengeId, weekId, reason: "PERFECT_WEEK_EARNED" },
+          select: { userId: true },
+        })
+      : [];
+  const mismatch =
+    week.status === "LOCKED" &&
+    (awards.length !== perfectWeekUserIds.length ||
+      perfectWeekUserIds.some((id) => !awards.some((a) => a.userId === id)));
   const perfectWeekParticipants = participants.filter((p: { userId: string }) =>
-    perfectWeekUserIds.includes(p.userId)
+    perfectWeekUserIds.includes(p.userId),
   );
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16 items-center">
-            <Link href="/dashboard">
-              <h1 className="text-xl font-bold text-gray-900">FriendlyFit</h1>
-            </Link>
-            <div className="flex items-center gap-4">
-              <Link
-                href={`/challenges/${challengeId}`}
-                className="text-sm text-gray-600 hover:text-gray-900"
-              >
-                Challenge Details
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Back Link */}
@@ -206,7 +205,7 @@ export default async function WeekAdminPage({
 
         {/* Header */}
         <div className="bg-white shadow rounded-lg p-6 mb-6">
-          <div className="flex items-start justify-between mb-4">
+          <div className="flex flex-wrap gap-2 items-start justify-between mb-4">
             <div>
               <h1 className="text-3xl font-bold text-gray-900 mb-2">
                 {challenge.name}
@@ -215,25 +214,28 @@ export default async function WeekAdminPage({
                 Week {week.weekIndex + 1} Admin Panel
               </p>
               <p className="text-sm text-gray-500 mt-1">
-                {new Date(week.startDate).toLocaleDateString("en-US", {
-                  timeZone: "UTC",
-                })} -{" "}
-                {new Date(week.endDate).toLocaleDateString("en-US", {
-                  timeZone: "UTC",
-                })}
+                {weekLabel(week.startDate, week.endDate)}
               </p>
             </div>
-            <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded">
+            <span className="shrink-0 text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded">
               Organizer
             </span>
           </div>
 
+          {mismatch && (
+            <p className="error" role="status">
+              {perfectWeekCount} perfect weeks and {awards.length} tokens
+              recorded. Check the entries before recalculating. This can change
+              the token standings.
+            </p>
+          )}
           {/* Week Status Control */}
           <div className="pt-4 border-t border-gray-200">
             <WeekStatusControl
               challengeId={challengeId}
               weekId={weekId}
               currentStatus={week.status}
+              canUnlock={week.endDate >= new Date()}
             />
           </div>
         </div>
@@ -243,28 +245,28 @@ export default async function WeekAdminPage({
           <h2 className="text-lg font-semibold text-gray-900 mb-4">
             Week Statistics
           </h2>
-          <div className="grid grid-cols-3 gap-6">
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <p className="text-sm text-gray-600">Total Completions</p>
+              <p className="text-sm text-gray-600">Check-ins</p>
               <p className="text-3xl font-bold text-gray-900">
                 {completions.length}
               </p>
             </div>
             <div>
-              <p className="text-sm text-gray-600">Perfect Weeks</p>
+              <p className="text-sm text-gray-600">Perfect</p>
               <p className="text-3xl font-bold text-green-600">
                 {perfectWeekCount}
               </p>
               <p className="text-xs text-gray-500">
                 {participants.length > 0
                   ? `${Math.round(
-                      (perfectWeekCount / participants.length) * 100
+                      (perfectWeekCount / participants.length) * 100,
                     )}% of participants`
                   : ""}
               </p>
             </div>
             <div>
-              <p className="text-sm text-gray-600">Average Points</p>
+              <p className="text-sm text-gray-600">Avg. points</p>
               <p className="text-3xl font-bold text-blue-600">
                 {averagePoints.toFixed(1)}
               </p>
@@ -275,28 +277,50 @@ export default async function WeekAdminPage({
           {perfectWeekParticipants.length > 0 && (
             <div className="mt-6 pt-6 border-t border-gray-200">
               <div className="flex items-center gap-2 mb-3">
-                <svg className="w-5 h-5 text-yellow-600" fill="currentColor" viewBox="0 0 20 20">
-                  <circle cx="10" cy="10" r="8" fill="#FCD34D" stroke="currentColor" strokeWidth="1" />
+                <svg
+                  className="w-5 h-5 text-yellow-600"
+                  fill="currentColor"
+                  viewBox="0 0 20 20"
+                >
+                  <circle
+                    cx="10"
+                    cy="10"
+                    r="8"
+                    fill="#FCD34D"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
                 </svg>
                 <h3 className="text-sm font-semibold text-gray-900">
-                  Token Awards ({perfectWeekParticipants.length} {perfectWeekParticipants.length === 1 ? "participant" : "participants"})
+                  Perfect weeks ({perfectWeekParticipants.length}{" "}
+                  {perfectWeekParticipants.length === 1
+                    ? "participant"
+                    : "participants"}
+                  )
                 </h3>
               </div>
               <p className="text-xs text-gray-600 mb-3">
                 {week.status === "LOCKED"
-                  ? "Tokens awarded to participants who completed all tasks:"
+                  ? "Players who qualify for perfect-week tokens"
                   : "These participants will earn tokens when the week is locked:"}
               </p>
               <div className="flex flex-wrap gap-2">
-                {perfectWeekParticipants.map((participant: { userId: string; user: { displayName: string; email: string } }) => (
-                  <div
-                    key={participant.userId}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-50 border border-yellow-200 text-yellow-900 rounded-lg text-sm"
-                  >
-                    <span className="font-medium">{participant.user.displayName}</span>
-                    <span className="text-yellow-700">+1</span>
-                  </div>
-                ))}
+                {perfectWeekParticipants.map(
+                  (participant: {
+                    userId: string;
+                    user: { displayName: string; email: string };
+                  }) => (
+                    <div
+                      key={participant.userId}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-yellow-50 border border-yellow-200 text-yellow-900 rounded-lg text-sm"
+                    >
+                      <span className="font-medium">
+                        {participant.user.displayName}
+                      </span>
+                      <span className="text-yellow-700">+1</span>
+                    </div>
+                  ),
+                )}
               </div>
             </div>
           )}
@@ -307,13 +331,17 @@ export default async function WeekAdminPage({
           <h2 className="text-lg font-semibold text-gray-900 mb-4">
             Completion Grid
           </h2>
-          <WeekAdminGrid
-            challengeId={challengeId}
-            weekId={weekId}
-            participants={participants}
-            tasks={tasks}
-            completions={completions}
-          />
+          {week.startDate > new Date() ? (
+            <p>Check-ins open on the first day of the week.</p>
+          ) : (
+            <WeekAdminGrid
+              challengeId={challengeId}
+              weekId={weekId}
+              participants={participants}
+              tasks={tasks}
+              completions={completions}
+            />
+          )}
         </div>
 
         {/* Info Banner */}
@@ -339,8 +367,8 @@ export default async function WeekAdminPage({
                 </p>
                 <p className="text-sm text-blue-700 mt-1">
                   As an organizer, you can still edit completions to fix
-                  mistakes or add missing data. All edits will be tracked in the
-                  audit trail.
+                  mistakes or add missing data. Saving an edit updates that
+                  player’s perfect-week token automatically.
                 </p>
               </div>
             </div>

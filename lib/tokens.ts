@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 /**
@@ -29,7 +30,7 @@ export interface PerfectWeekResult {
  */
 export async function getTokenBalance(
   challengeId: string,
-  userId: string
+  userId: string,
 ): Promise<number> {
   const result = await prisma.tokenLedger.aggregate({
     where: {
@@ -48,7 +49,7 @@ export async function getTokenBalance(
  * Get token balances for all participants in a challenge
  */
 export async function getTokenBalances(
-  challengeId: string
+  challengeId: string,
 ): Promise<Map<string, number>> {
   const grouped = await prisma.tokenLedger.groupBy({
     by: ["userId"],
@@ -81,7 +82,7 @@ export async function getTokenBalances(
  */
 export async function getTokenLedger(
   challengeId: string,
-  userId: string
+  userId: string,
 ): Promise<TokenLedgerEntry[]> {
   const entries = await prisma.tokenLedger.findMany({
     where: {
@@ -116,10 +117,11 @@ export async function getTokenLedger(
  */
 export async function detectPerfectWeeks(
   challengeId: string,
-  weekId: string
+  weekId: string,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<string[]> {
   // Get count of active tasks
-  const activeTasks = await prisma.taskTemplate.findMany({
+  const activeTasks = await db.taskTemplate.findMany({
     where: { challengeId, active: true },
     select: { id: true },
   });
@@ -132,14 +134,14 @@ export async function detectPerfectWeeks(
   }
 
   // Get all participants
-  const participants = await prisma.participant.findMany({
+  const participants = await db.participant.findMany({
     where: { challengeId },
     select: { userId: true },
   });
 
   // Get completions for this week
-  const completions = await prisma.completion.findMany({
-    where: { weekId },
+  const completions = await db.completion.findMany({
+    where: { weekId, challengeId, taskTemplate: { active: true } },
     select: { userId: true, taskTemplateId: true },
   });
 
@@ -165,38 +167,14 @@ export async function detectPerfectWeeks(
 }
 
 /**
- * Award tokens to participants who achieved perfect weeks
- * Creates TokenLedger entries for each participant
- */
-export async function awardPerfectWeekTokens(
-  challengeId: string,
-  weekId: string,
-  userIds: string[]
-): Promise<number> {
-  if (userIds.length === 0) {
-    return 0;
-  }
-
-  await prisma.tokenLedger.createMany({
-    data: userIds.map((userId) => ({
-      challengeId,
-      userId,
-      weekId,
-      delta: 1,
-      reason: "PERFECT_WEEK_EARNED",
-    })),
-  });
-
-  return userIds.length;
-}
-
-/**
  * Get top token holders for a challenge (for leaderboard)
  */
 export async function getTopTokenHolders(
   challengeId: string,
-  limit: number = 10
-): Promise<Array<{ userId: string; displayName: string; balance: number; rank: number }>> {
+  limit: number = 10,
+): Promise<
+  Array<{ userId: string; displayName: string; balance: number; rank: number }>
+> {
   const balances = await getTokenBalances(challengeId);
 
   // Get user info for all participants with balances
@@ -229,57 +207,41 @@ export async function getTopTokenHolders(
   return leaderboard.slice(0, limit);
 }
 
-/**
- * Check if a user has already been awarded a token for a specific week
- * Prevents duplicate awards if lock endpoint is called multiple times
- */
-export async function hasReceivedPerfectWeekToken(
+// Called under the season row lock, in the same transaction as the edit or lock.
+export async function reconcile(
+  tx: Prisma.TransactionClient,
   challengeId: string,
   weekId: string,
-  userId: string
-): Promise<boolean> {
-  const existing = await prisma.tokenLedger.findFirst({
-    where: {
-      challengeId,
-      weekId,
-      userId,
-      reason: "PERFECT_WEEK_EARNED",
-    },
+  onlyUser?: string,
+) {
+  const eligible = new Set(
+    (await detectPerfectWeeks(challengeId, weekId, tx)).filter(
+      (id) => !onlyUser || id === onlyUser,
+    ),
+  );
+  const reason = "PERFECT_WEEK_EARNED";
+  const existing = await tx.tokenLedger.findMany({
+    where: { challengeId, weekId, reason, userId: onlyUser },
+    select: { id: true, userId: true },
   });
-
-  return existing !== null;
-}
-
-/**
- * Award perfect week tokens with duplicate prevention
- * Only awards tokens to users who haven't already received them for this week
- */
-export async function awardPerfectWeekTokensSafe(
-  challengeId: string,
-  weekId: string
-): Promise<{ awarded: number; alreadyAwarded: number }> {
-  // Detect perfect weeks
-  const perfectWeekUserIds = await detectPerfectWeeks(challengeId, weekId);
-
-  if (perfectWeekUserIds.length === 0) {
-    return { awarded: 0, alreadyAwarded: 0 };
-  }
-
-  // Filter out users who already received tokens
-  const usersToAward: string[] = [];
-  let alreadyAwarded = 0;
-
-  for (const userId of perfectWeekUserIds) {
-    const hasToken = await hasReceivedPerfectWeekToken(challengeId, weekId, userId);
-    if (hasToken) {
-      alreadyAwarded++;
-    } else {
-      usersToAward.push(userId);
-    }
-  }
-
-  // Award tokens to remaining users
-  const awarded = await awardPerfectWeekTokens(challengeId, weekId, usersToAward);
-
-  return { awarded, alreadyAwarded };
+  const revoke = existing.filter((row) => !eligible.delete(row.userId));
+  if (revoke.length)
+    await tx.tokenLedger.deleteMany({
+      where: { id: { in: revoke.map((row) => row.id) } },
+    });
+  if (eligible.size)
+    await tx.tokenLedger.createMany({
+      data: [...eligible].map((userId) => ({
+        challengeId,
+        weekId,
+        userId,
+        delta: 1,
+        reason,
+      })),
+    });
+  return {
+    awarded: eligible.size,
+    revoked: revoke.length,
+    unchanged: existing.length - revoke.length,
+  };
 }

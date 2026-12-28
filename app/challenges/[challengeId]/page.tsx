@@ -1,414 +1,223 @@
 import { getSession } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { getCurrentWeekIndex, calculateEndDate } from "@/lib/weeks";
+import { calculateEndDate, formatDay, isOpen, weekLabel } from "@/lib/weeks";
+import { Header, Lanes } from "@/components/shell";
 import TaskManager from "@/components/task-manager";
 import ParticipantManager from "@/components/participant-manager";
 import TokenBalance from "@/components/token-balance";
 import DeleteChallengeButton from "@/components/delete-challenge-button";
+import Invite from "@/components/invite";
 
-export default async function ChallengePage({
+export default async function Season({
   params,
 }: {
   params: Promise<{ challengeId: string }>;
 }) {
-  const session = await getSession();
-  if (!session) {
-    redirect("/login");
-  }
-
-  const { challengeId } = await params;
-
-  const challenge = await prisma.challenge.findUnique({
-    where: { id: challengeId },
+  const s = await getSession();
+  if (!s) redirect("/login");
+  const { challengeId: id } = await params;
+  const c = await prisma.challenge.findFirst({
+    where: { id, participants: { some: { userId: s.userId } } },
     include: {
-      organizer: {
-        select: {
-          id: true,
-          displayName: true,
-          email: true,
-        },
-      },
+      invite: { select: { expiresAt: true } },
       participants: {
         include: {
-          user: {
-            select: {
-              id: true,
-              displayName: true,
-              email: true,
-            },
-          },
+          user: { select: { id: true, displayName: true, email: true } },
         },
-        orderBy: {
-          joinedAt: "asc",
-        },
+        orderBy: { joinedAt: "asc" },
       },
-      taskTemplates: {
-        orderBy: { order: "asc" },
-      },
-      weeks: {
-        orderBy: { weekIndex: "asc" },
-      },
+      weeks: { orderBy: { weekIndex: "asc" } },
+      taskTemplates: { orderBy: { order: "asc" } },
+      _count: { select: { completions: true } },
     },
   });
-
-  if (!challenge) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">
-            Challenge Not Found
-          </h1>
-          <Link href="/dashboard" className="text-blue-600 hover:text-blue-700">
-            Go to Dashboard
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  // Check access
-  const hasAccess =
-    challenge.organizerUserId === session.userId ||
-    challenge.participants.some((p: { userId: string }) => p.userId === session.userId);
-
-  if (!hasAccess) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Access Denied</h1>
-          <p className="text-gray-600 mb-4">
-            You don't have access to this challenge.
-          </p>
-          <Link href="/dashboard" className="text-blue-600 hover:text-blue-700">
-            Go to Dashboard
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const isOrganizer = challenge.organizerUserId === session.userId;
-  const currentWeek = getCurrentWeekIndex(
-    challenge.startDate,
-    challenge.numberOfWeeks
-  );
-  const endDate = calculateEndDate(challenge.startDate, challenge.numberOfWeeks);
-
+  if (!c) notFound();
+  const host = s.userId === c.organizerUserId,
+    here = "/challenges/" + id,
+    now = new Date();
+  const current = c.weeks.find((w) => isOpen(w, now)),
+    started = c.weeks[0].startDate <= now;
+  const ended =
+    c.status !== "ACTIVE" ||
+    c.weeks.every((w) => now > w.endDate || w.status === "LOCKED");
+  const pool = Number(c.buyInAmount) * c.participants.length;
+  const share = (percent: unknown) =>
+    "$" + ((pool * Number(percent)) / 100).toFixed(2);
   return (
-    <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16 items-center">
-            <Link href="/dashboard">
-              <h1 className="text-xl font-bold text-gray-900">FriendlyFit</h1>
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6">
-          <Link
-            href="/dashboard"
-            className="text-blue-600 hover:text-blue-700 text-sm"
-          >
-            ← Back to Dashboard
+    <>
+      <Header />
+      <main className="frame stack">
+        <div className="row">
+          <Link href="/dashboard" className="textlink">
+            ← Seasons
           </Link>
-        </div>
-
-        <div className="bg-white shadow rounded-lg p-6 mb-6">
-          <div className="flex items-start justify-between mb-4">
-            <div className="flex-1">
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">
-                {challenge.name}
-              </h1>
-              {challenge.description && (
-                <p className="text-gray-600">{challenge.description}</p>
+          {host && (
+            <div className="line">
+              {!ended && (
+                <Link className="textlink" href={here + "/edit"}>
+                  Edit season
+                </Link>
               )}
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {isOrganizer && (
-                <>
-                  <Link
-                    href={`/challenges/${challenge.id}/edit`}
-                    className="px-3 py-1 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 text-sm font-medium"
-                  >
-                    Edit
-                  </Link>
-                  <span className="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded">
-                    Organizer
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 border-t border-gray-200">
-            <div>
-              <p className="text-sm text-gray-600">Start Date</p>
-              <p className="font-semibold text-gray-900">
-                {new Date(challenge.startDate).toLocaleDateString("en-US", {
-                  timeZone: "UTC",
-                })}
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600">End Date</p>
-              <p className="font-semibold text-gray-900">
-                {endDate.toLocaleDateString("en-US", {
-                  timeZone: "UTC",
-                })}
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600">Duration</p>
-              <p className="font-semibold text-gray-900">
-                {challenge.numberOfWeeks} weeks
-              </p>
-            </div>
-            <div>
-              <p className="text-sm text-gray-600">Status</p>
-              <p className="font-semibold">
-                {currentWeek !== null ? (
-                  <span className="text-green-600">
-                    Week {currentWeek + 1} / {challenge.numberOfWeeks}
-                  </span>
-                ) : new Date() < challenge.startDate ? (
-                  <span className="text-blue-600">Upcoming</span>
-                ) : (
-                  <span className="text-gray-600">Completed</span>
-                )}
-              </p>
-            </div>
-          </div>
-
-          {/* Token Balance - Always Show */}
-          <div className="mt-4 pt-4 border-t border-gray-200">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-medium text-gray-700">Your Tokens</p>
-              <TokenBalance challengeId={challenge.id} size="md" showLabel={true} />
-            </div>
-            <p className="text-xs text-gray-500">
-              Earn 1 token for each perfect week (completing all tasks)
-            </p>
-          </div>
-
-          {Number(challenge.buyInAmount) > 0 && (
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <p className="text-sm font-medium text-gray-700 mb-2">
-                Prize Pool (Display Only)
-              </p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-xs text-gray-600">Buy-in</p>
-                  <p className="font-semibold text-gray-900">
-                    ${Number(challenge.buyInAmount).toFixed(2)}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-gray-600">Total Pool</p>
-                  <p className="font-semibold text-gray-900">
-                    ${(Number(challenge.buyInAmount) * challenge.participants.length).toFixed(2)}
-                  </p>
-                </div>
-                {Number(challenge.weeklyPrizePercent) > 0 && (
-                  <div>
-                    <p className="text-xs text-gray-600">Weekly Prize</p>
-                    <p className="font-semibold text-gray-900">
-                      ${((Number(challenge.buyInAmount) * challenge.participants.length) * (Number(challenge.weeklyPrizePercent) / 100)).toFixed(2)}
-                      <span className="text-gray-500 text-xs ml-1">
-                        ({Number(challenge.weeklyPrizePercent)}%)
-                      </span>
-                    </p>
-                  </div>
-                )}
-                {Number(challenge.grandPrizePercent) > 0 && (
-                  <div>
-                    <p className="text-xs text-gray-600">Grand Prize</p>
-                    <p className="font-semibold text-gray-900">
-                      ${((Number(challenge.buyInAmount) * challenge.participants.length) * (Number(challenge.grandPrizePercent) / 100)).toFixed(2)}
-                      <span className="text-gray-500 text-xs ml-1">
-                        ({Number(challenge.grandPrizePercent)}%)
-                      </span>
-                    </p>
-                  </div>
-                )}
-                {Number(challenge.tokenChampPrizePercent) > 0 && (
-                  <div>
-                    <p className="text-xs text-gray-600">Token Champion</p>
-                    <p className="font-semibold text-gray-900">
-                      ${((Number(challenge.buyInAmount) * challenge.participants.length) * (Number(challenge.tokenChampPrizePercent) / 100)).toFixed(2)}
-                      <span className="text-gray-500 text-xs ml-1">
-                        ({Number(challenge.tokenChampPrizePercent)}%)
-                      </span>
-                    </p>
-                  </div>
-                )}
-              </div>
+              <Link
+                className="btn slim ghost"
+                href={"/challenges/new?copy=" + id}
+              >
+                Run it again
+              </Link>
             </div>
           )}
         </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="bg-white shadow rounded-lg p-6">
-            <TaskManager
-              challengeId={challenge.id}
-              initialTasks={challenge.taskTemplates}
-              isOrganizer={isOrganizer}
-            />
-          </div>
-
-          <div className="bg-white shadow rounded-lg p-6">
-            <ParticipantManager
-              challengeId={challenge.id}
-              initialParticipants={challenge.participants}
-              organizerUserId={challenge.organizerUserId}
-              currentUserId={session.userId}
-            />
-          </div>
-        </div>
-
-        {/* Admin Tools Section for Organizers */}
-        {isOrganizer && (
-          <div className="mt-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-3">
-              Organizer Admin Tools
-            </h2>
-            <div className="bg-white shadow rounded-lg p-4">
-              <p className="text-sm text-gray-600 mb-3">
-                Manage completions, lock/unlock weeks, and view detailed participant data
-              </p>
-              <div className="space-y-2">
-                {challenge.weeks.map((week: { id: string; weekIndex: number; status: string }, index: number) => {
-                  const isCurrent = index === currentWeek;
-                  const isLocked = week.status === "LOCKED";
-
-                  return (
-                    <Link
-                      key={week.id}
-                      href={`/challenges/${challenge.id}/weeks/${week.id}/admin`}
-                      className={`block p-3 rounded-lg border-2 hover:shadow-md transition-all ${
-                        isCurrent
-                          ? "border-blue-300 bg-blue-50 hover:border-blue-400"
-                          : isLocked
-                          ? "border-red-200 bg-red-50 hover:border-red-300"
-                          : "border-gray-200 bg-gray-50 hover:border-gray-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <span className={`font-medium ${
-                            isCurrent ? "text-blue-900" : isLocked ? "text-red-900" : "text-gray-900"
-                          }`}>
-                            Week {week.weekIndex + 1}
-                          </span>
-                          <span className={`text-xs px-2 py-1 rounded-full ${
-                            isLocked
-                              ? "bg-red-100 text-red-700"
-                              : week.status === "OPEN"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-gray-100 text-gray-600"
-                          }`}>
-                            {week.status}
-                          </span>
-                          {isCurrent && (
-                            <span className="text-xs bg-blue-200 text-blue-800 px-2 py-1 rounded-full font-medium">
-                              Current
-                            </span>
-                          )}
-                        </div>
-                        <svg
-                          className="w-5 h-5 text-gray-400"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M9 5l7 7-7 7"
-                          />
-                        </svg>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-6 grid gap-4 md:grid-cols-2">
-          {currentWeek !== null && (
-            <Link
-              href={`/challenges/${challenge.id}/week`}
-              className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-6 hover:shadow-lg transition-shadow"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-blue-900 font-semibold text-lg">
-                    Week {currentWeek + 1} Active
-                  </p>
-                  <p className="text-blue-700 text-sm mt-1">
-                    Complete your tasks
-                  </p>
-                </div>
-                <svg
-                  className="w-6 h-6 text-blue-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 5l7 7-7 7"
-                  />
-                </svg>
-              </div>
+        <section className="banner stack">
+          <Lanes />
+          <p className="tag">
+            {ended
+              ? "Past season"
+              : current
+                ? "Week " + (current.weekIndex + 1)
+                : "Upcoming"}{" "}
+            · {formatDay(c.startDate)} –{" "}
+            {formatDay(calculateEndDate(c.startDate, c.numberOfWeeks), true)}
+          </p>
+          <h1>{c.name}</h1>
+          {c.description && <p>{c.description}</p>}
+          <p>
+            {c.weeklyGoal
+              ? "Hit " +
+                c.weeklyGoal +
+                " tasks in as many weeks as possible. Points break ties."
+              : "Highest total points wins."}{" "}
+            Perfect weeks earn one token.
+          </p>
+          <div className="line">
+            {current && (
+              <Link className="btn bright" href={here + "/week"}>
+                Check in
+              </Link>
+            )}
+            <Link className="textlink" href={here + "/leaderboard"}>
+              Season standings
             </Link>
-          )}
-
-          <Link
-            href={`/challenges/${challenge.id}/leaderboard`}
-            className="bg-gradient-to-r from-yellow-50 to-amber-50 border border-yellow-200 rounded-lg p-6 hover:shadow-lg transition-shadow"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-yellow-900 font-semibold text-lg">
-                  Leaderboard
-                </p>
-                <p className="text-yellow-700 text-sm mt-1">
-                  See overall standings
-                </p>
-              </div>
-              <span className="text-2xl">🏆</span>
-            </div>
-          </Link>
-        </div>
-
-        {/* Delete Challenge - Organizer Only */}
-        {isOrganizer && (
-          <div className="mt-8 border-t border-gray-300 pt-6">
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-              <h3 className="text-sm font-semibold text-red-900 mb-2">
-                Danger Zone
-              </h3>
-              <p className="text-sm text-red-700 mb-4">
-                Permanently delete this challenge and all associated data. This action cannot be undone.
+            <TokenBalance challengeId={id} />
+          </div>
+        </section>
+        {!ended &&
+          c.weeks.some(
+            (w) => w.status !== "LOCKED" && +w.endDate + 1 - 6 * 3600000 > +now,
+          ) && (
+            <div className="row">
+              <p className="muted">
+                Get a 6 pm Eastern reminder on the last day of each week.
               </p>
-              <DeleteChallengeButton
-                challengeId={challenge.id}
-                challengeName={challenge.name}
+              <a
+                download
+                className="textlink"
+                href={"/api/challenges/" + id + "/calendar"}
+              >
+                Add to calendar (.ics)
+              </a>
+            </div>
+          )}
+        <div className="gridfit">
+          <div className="stack">
+            <section className="panel">
+              <TaskManager
+                isOrganizer={
+                  host &&
+                  !ended &&
+                  !c._count.completions &&
+                  !c.weeks.some((w) => w.status === "LOCKED")
+                }
+                initialTasks={c.taskTemplates.map(
+                  ({ name, description, points, active, id, order }) => ({
+                    name,
+                    description,
+                    points,
+                    active,
+                    id,
+                    order,
+                  }),
+                )}
+                challengeId={id}
               />
-            </div>
+            </section>
+            {pool > 0 && (
+              <section className="panel stack tight">
+                <p className="tag">Prize pool · display only</p>
+                <h2>${pool.toFixed(2)}</h2>
+                <p>
+                  ${Number(c.buyInAmount).toFixed(2)} per player ·{" "}
+                  {share(c.weeklyPrizePercent)} each week ·{" "}
+                  {share(c.grandPrizePercent)} overall ·{" "}
+                  {share(c.tokenChampPrizePercent)} for tokens
+                </p>
+              </section>
+            )}
+            <section className="panel stack">
+              {host && !ended && (
+                <Invite
+                  id={id}
+                  active={!!c.invite && c.invite.expiresAt > now}
+                />
+              )}
+              <ParticipantManager
+                challengeId={id}
+                initialParticipants={c.participants.map((p) => ({
+                  id: p.id,
+                  userId: p.userId,
+                  user: { ...p.user, email: host ? p.user.email : "" },
+                }))}
+                organizerUserId={c.organizerUserId}
+                currentUserId={s.userId}
+                started={started}
+                ended={ended}
+              />
+            </section>
           </div>
+          <section className="panel stack">
+            <h2>Weekly schedule</h2>
+            <p className="muted">
+              {c.weeks[0].startDate.getUTCHours() === 0
+                ? "Original UTC schedule"
+                : "Complete tasks before midnight Eastern on the final day."}
+            </p>
+            {c.weeks.map((w) => {
+              const url = here + "/weeks/" + w.id;
+              return (
+                <div key={w.id} className="seasonRow">
+                  <Link href={url}>
+                    <strong>Week {w.weekIndex + 1}</strong>
+                    <p className="muted">{weekLabel(w.startDate, w.endDate)}</p>
+                  </Link>
+                  <div className="line">
+                    <Link className="pill" href={url}>
+                      {w.status === "LOCKED"
+                        ? "Results"
+                        : w.startDate > now
+                          ? "Preview"
+                          : now > w.endDate
+                            ? "Closing"
+                            : "Open"}
+                    </Link>
+                    {host && (
+                      <Link className="textlink" href={url + "/admin"}>
+                        Admin
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        </div>
+        {host && !started && (
+          <details>
+            <summary>Delete this season</summary>
+            <DeleteChallengeButton challengeId={id} challengeName={c.name} />
+          </details>
         )}
       </main>
-    </div>
+    </>
   );
 }

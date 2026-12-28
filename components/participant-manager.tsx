@@ -16,6 +16,8 @@ interface Participant {
 interface ParticipantManagerProps {
   challengeId: string;
   initialParticipants: Participant[];
+  started: boolean;
+  ended: boolean;
   organizerUserId: string;
   currentUserId: string;
 }
@@ -23,11 +25,14 @@ interface ParticipantManagerProps {
 export default function ParticipantManager({
   challengeId,
   initialParticipants,
+  started,
+  ended,
   organizerUserId,
   currentUserId,
 }: ParticipantManagerProps) {
   const router = useRouter();
-  const [participants, setParticipants] = useState<Participant[]>(initialParticipants);
+  const [participants, setParticipants] =
+    useState<Participant[]>(initialParticipants);
   const [showInviteForm, setShowInviteForm] = useState(false);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,7 +52,7 @@ export default function ParticipantManager({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
-        }
+        },
       );
 
       const data = await response.json();
@@ -71,7 +76,9 @@ export default function ParticipantManager({
 
   const handleRemove = async (userId: string) => {
     if (
-      !confirm("Are you sure you want to remove this participant from the challenge?")
+      !confirm(
+        "Are you sure you want to remove this participant from the challenge?",
+      )
     ) {
       return;
     }
@@ -81,13 +88,13 @@ export default function ParticipantManager({
         `/api/challenges/${challengeId}/participants?userId=${userId}`,
         {
           method: "DELETE",
-        }
+        },
       );
 
       if (response.ok) {
         setParticipants(participants.filter((p) => p.userId !== userId));
         router.refresh();
-      }
+      } else setError((await response.json()).error);
     } catch (err) {
       console.error("Remove participant error:", err);
     }
@@ -99,12 +106,12 @@ export default function ParticipantManager({
         <h3 className="text-lg font-semibold text-gray-900">
           Participants ({participants.length})
         </h3>
-        {isOrganizer && !showInviteForm && (
+        {isOrganizer && !ended && !showInviteForm && (
           <button
             onClick={() => setShowInviteForm(true)}
             className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
-            Invite
+            Add player
           </button>
         )}
       </div>
@@ -119,7 +126,7 @@ export default function ParticipantManager({
         <form onSubmit={handleInvite} className="bg-gray-50 p-4 rounded-lg">
           <div className="mb-3">
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Invite by Email
+              Add an existing account by email
             </label>
             <input
               type="email"
@@ -139,7 +146,7 @@ export default function ParticipantManager({
               disabled={loading}
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
             >
-              {loading ? "Inviting..." : "Send Invite"}
+              {loading ? "Adding…" : "Add player"}
             </button>
             <button
               type="button"
@@ -156,46 +163,57 @@ export default function ParticipantManager({
       )}
 
       <div className="space-y-2">
-        {participants.map((participant: { id: string; userId: string; user: { displayName: string; email: string } }) => {
-          const isCurrentUser = participant.userId === currentUserId;
-          const isOrganizerUser = participant.userId === organizerUserId;
-          const canRemove =
-            isOrganizer && !isOrganizerUser && participant.userId !== currentUserId;
+        {participants.map(
+          (participant: {
+            id: string;
+            userId: string;
+            user: { displayName: string; email: string };
+          }) => {
+            const isCurrentUser = participant.userId === currentUserId;
+            const isOrganizerUser = participant.userId === organizerUserId;
+            const canRemove =
+              !started &&
+              isOrganizer &&
+              !isOrganizerUser &&
+              participant.userId !== currentUserId;
 
-          return (
-            <div
-              key={participant.id}
-              className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-gray-900">
-                    {participant.user.displayName}
-                  </span>
-                  {isOrganizerUser && (
-                    <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
-                      Organizer
+            return (
+              <div
+                key={participant.id}
+                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-gray-900">
+                      {participant.user.displayName}
                     </span>
-                  )}
-                  {isCurrentUser && (
-                    <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded">
-                      You
-                    </span>
-                  )}
+                    {isOrganizerUser && (
+                      <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded">
+                        Organizer
+                      </span>
+                    )}
+                    {isCurrentUser && (
+                      <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded">
+                        You
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-gray-600">
+                    {participant.user.email}
+                  </p>
                 </div>
-                <p className="text-sm text-gray-600">{participant.user.email}</p>
+                {canRemove && (
+                  <button
+                    onClick={() => handleRemove(participant.userId)}
+                    className="text-sm text-red-600 hover:text-red-700"
+                  >
+                    Remove
+                  </button>
+                )}
               </div>
-              {canRemove && (
-                <button
-                  onClick={() => handleRemove(participant.userId)}
-                  className="text-sm text-red-600 hover:text-red-700"
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          );
-        })}
+            );
+          },
+        )}
       </div>
     </div>
   );

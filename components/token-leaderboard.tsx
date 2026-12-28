@@ -28,7 +28,7 @@ export default function TokenLeaderboard({
     const fetchLeaderboard = async () => {
       try {
         const response = await fetch(
-          `/api/challenges/${challengeId}/tokens/leaderboard`
+          `/api/challenges/${challengeId}/tokens/leaderboard`,
         );
         if (!response.ok) {
           throw new Error("Failed to fetch token leaderboard");
@@ -80,7 +80,9 @@ export default function TokenLeaderboard({
   return (
     <div className="bg-white shadow rounded-lg p-4 sm:p-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 gap-2">
-        <h2 className="text-lg sm:text-xl font-bold text-gray-900">Token Leaderboard</h2>
+        <h2 className="text-lg sm:text-xl font-bold text-gray-900">
+          Token Leaderboard
+        </h2>
         {tokenChampPrizeAmount && tokenChampPrizeAmount > 0 && (
           <div className="text-left sm:text-right">
             <p className="text-xs text-gray-600">Token Champion Prize</p>
@@ -91,13 +93,11 @@ export default function TokenLeaderboard({
         )}
       </div>
 
-      {leaderboard.length === 0 ? (
-        <p className="text-gray-600 text-center py-8">
-          No tokens earned yet. Complete a perfect week to earn your first token!
-        </p>
+      {leaderboard.length === 0 || leaderboard.every((p) => p.balance === 0) ? (
+        <p className="text-gray-600 text-center py-8">No tokens in play yet.</p>
       ) : (
         <div className="space-y-2">
-          {leaderboard.map((entry, index) => {
+          {leaderboard.map((entry) => {
             const isCurrentUser = entry.userId === currentUserId;
             const tiedCount = getTiedCount(entry.rank);
             const isTied = tiedCount > 1;
@@ -105,17 +105,11 @@ export default function TokenLeaderboard({
             // Rank badge styling
             let rankBadge = null;
             if (entry.rank === 1 && !isTied) {
-              rankBadge = (
-                <span className="text-2xl">🥇</span>
-              );
+              rankBadge = <span className="text-2xl">🥇</span>;
             } else if (entry.rank === 2 && !isTied) {
-              rankBadge = (
-                <span className="text-2xl">🥈</span>
-              );
+              rankBadge = <span className="text-2xl">🥈</span>;
             } else if (entry.rank === 3 && !isTied) {
-              rankBadge = (
-                <span className="text-2xl">🥉</span>
-              );
+              rankBadge = <span className="text-2xl">🥉</span>;
             } else {
               rankBadge = (
                 <span className="text-gray-600 font-semibold">
@@ -163,10 +157,23 @@ export default function TokenLeaderboard({
 
                   {/* Token Count */}
                   <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 bg-gradient-to-r from-yellow-50 to-amber-50 border border-yellow-300 text-yellow-900 rounded-full flex-shrink-0">
-                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                      <circle cx="10" cy="10" r="8" fill="#FCD34D" stroke="currentColor" strokeWidth="1" />
+                    <svg
+                      className="w-4 h-4"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <circle
+                        cx="10"
+                        cy="10"
+                        r="8"
+                        fill="#FCD34D"
+                        stroke="currentColor"
+                        strokeWidth="1"
+                      />
                     </svg>
-                    <span className="font-semibold text-sm sm:text-base">{entry.balance}</span>
+                    <span className="font-semibold text-sm sm:text-base">
+                      {entry.balance}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -177,8 +184,8 @@ export default function TokenLeaderboard({
 
       <div className="mt-4 pt-4 border-t border-gray-200 text-xs text-gray-500">
         <p>
-          Tokens are earned by completing all tasks in a week. The participant with
-          the most tokens at the end wins the Token Champion prize.
+          Complete every task to earn one token when the week locks. You can
+          stake tokens in head-to-head challenges.
         </p>
       </div>
     </div>

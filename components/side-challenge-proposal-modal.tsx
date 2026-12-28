@@ -96,7 +96,10 @@ export default function SideChallengeProposalModal({
       setError(`Insufficient tokens. You have ${tokenBalance} available.`);
       return;
     }
-    if (metricType === "TARGET_THRESHOLD" && (!targetValue || parseFloat(targetValue) < 0)) {
+    if (
+      metricType === "TARGET_THRESHOLD" &&
+      (!targetValue || parseFloat(targetValue) < 0)
+    ) {
       setError("Please enter a valid target value");
       return;
     }
@@ -115,11 +118,14 @@ export default function SideChallengeProposalModal({
             rules: rules.trim(),
             metricType,
             unit: unit.trim(),
-            targetValue: metricType === "TARGET_THRESHOLD" ? parseFloat(targetValue) : null,
+            targetValue:
+              metricType === "TARGET_THRESHOLD"
+                ? parseFloat(targetValue)
+                : null,
             stakeTokens: parseInt(stakeTokens),
             expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(), // 48 hours
           }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -129,7 +135,9 @@ export default function SideChallengeProposalModal({
 
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create challenge");
+      setError(
+        err instanceof Error ? err.message : "Failed to create challenge",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -140,13 +148,20 @@ export default function SideChallengeProposalModal({
       <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-2xl font-bold text-gray-900">Create Side Challenge</h2>
+            <h2 className="text-2xl font-bold text-gray-900">
+              Create Side Challenge
+            </h2>
             <button
               type="button"
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                className="w-6 h-6"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -170,7 +185,9 @@ export default function SideChallengeProposalModal({
               {/* Your Token Balance */}
               <div className="mb-4 p-3 bg-blue-50 rounded-lg">
                 <p className="text-sm text-gray-600">Your Available Tokens</p>
-                <p className="text-2xl font-bold text-blue-600">{tokenBalance}</p>
+                <p className="text-2xl font-bold text-blue-600">
+                  {tokenBalance}
+                </p>
               </div>
 
               {/* Opponent */}
@@ -187,7 +204,7 @@ export default function SideChallengeProposalModal({
                   <option value="">Select opponent...</option>
                   {participants.map((p) => (
                     <option key={p.userId} value={p.userId}>
-                      {p.user.displayName} ({p.user.email})
+                      {p.user.displayName}
                     </option>
                   ))}
                 </select>
@@ -268,7 +285,9 @@ export default function SideChallengeProposalModal({
                       className="mt-1"
                     />
                     <div>
-                      <p className="font-medium text-gray-900">Target Threshold</p>
+                      <p className="font-medium text-gray-900">
+                        Target Threshold
+                      </p>
                       <p className="text-sm text-gray-600">
                         Closest to target value wins
                       </p>
@@ -326,7 +345,8 @@ export default function SideChallengeProposalModal({
                   required
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Winner takes all ({stakeTokens ? parseInt(stakeTokens) * 2 : 0} tokens total)
+                  Winner takes all (
+                  {stakeTokens ? parseInt(stakeTokens) * 2 : 0} tokens total)
                 </p>
               </div>
 

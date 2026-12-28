@@ -1,181 +1,87 @@
-export type WeekStatus = "UPCOMING" | "OPEN" | "LOCKED";
+import type { WeekStatus } from "@prisma/client";
 
-export interface WeekData {
-  weekIndex: number;
-  startDate: Date;
-  endDate: Date;
-  status: WeekStatus;
-}
-
-const TIMEZONE = "America/New_York";
-
-/**
- * Get the UTC offset in milliseconds for a given date in Eastern Time
- * This properly handles EST/EDT transitions
- */
-function getEasternOffsetMs(date: Date): number {
-  // Create a formatter that gives us the timezone offset
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    timeZoneName: "shortOffset",
-  });
-  const parts = formatter.formatToParts(date);
-  const offsetPart = parts.find((p) => p.type === "timeZoneName");
-  // offsetPart.value will be like "GMT-5" or "GMT-4"
-  const offsetMatch = offsetPart?.value.match(/GMT([+-]\d+)/);
-  if (offsetMatch) {
-    const hours = parseInt(offsetMatch[1], 10);
-    return hours * 60 * 60 * 1000;
-  }
-  // Fallback to EST (-5 hours)
-  return -5 * 60 * 60 * 1000;
-}
-
-/**
- * Convert a date to midnight Eastern Time, returned as a UTC Date object
- */
-function toMidnightEastern(date: Date): Date {
-  // Get the date components in Eastern Time
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const parts = formatter.formatToParts(date);
-  const year = parseInt(parts.find((p) => p.type === "year")!.value, 10);
-  const month = parseInt(parts.find((p) => p.type === "month")!.value, 10) - 1;
-  const day = parseInt(parts.find((p) => p.type === "day")!.value, 10);
-
-  // Create a date for midnight on this day in Eastern Time
-  // We need to figure out what UTC time corresponds to midnight Eastern
-  const easternMidnight = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
-  const offset = getEasternOffsetMs(easternMidnight);
-  // Subtract the offset (e.g., for EST -5, we add 5 hours to get UTC)
-  return new Date(easternMidnight.getTime() - offset);
-}
-
-/**
- * Convert a date to end of day (23:59:59.999) Eastern Time, returned as a UTC Date object
- */
-function toEndOfDayEastern(date: Date): Date {
-  // Get the date components in Eastern Time
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const parts = formatter.formatToParts(date);
-  const year = parseInt(parts.find((p) => p.type === "year")!.value, 10);
-  const month = parseInt(parts.find((p) => p.type === "month")!.value, 10) - 1;
-  const day = parseInt(parts.find((p) => p.type === "day")!.value, 10);
-
-  // Create a date for 23:59:59.999 on this day in Eastern Time
-  const easternEndOfDay = new Date(Date.UTC(year, month, day, 23, 59, 59, 999));
-  const offset = getEasternOffsetMs(easternEndOfDay);
-  // Subtract the offset to get UTC
-  return new Date(easternEndOfDay.getTime() - offset);
-}
-
-/**
- * Generate weeks for a challenge based on start date and number of weeks
- * Week boundaries are calculated in Eastern Time (America/New_York)
- */
-export function generateWeeks(
-  startDate: Date,
-  numberOfWeeks: number
-): WeekData[] {
-  const weeks: WeekData[] = [];
-  const now = new Date();
-
-  for (let i = 0; i < numberOfWeeks; i++) {
-    // Calculate the start date for this week
-    const baseDate = new Date(startDate);
-    baseDate.setDate(baseDate.getDate() + i * 7);
-
-    // Get midnight Eastern Time for the start of the week
-    const weekStart = toMidnightEastern(baseDate);
-
-    // Calculate end date (6 days after start)
-    const endBaseDate = new Date(baseDate);
-    endBaseDate.setDate(endBaseDate.getDate() + 6);
-
-    // Get end of day Eastern Time for the end of the week
-    const weekEnd = toEndOfDayEastern(endBaseDate);
-
-    // Determine week status
-    let status: WeekStatus;
-    if (now < weekStart) {
-      status = "UPCOMING";
-    } else if (now > weekEnd) {
-      status = "LOCKED";
-    } else {
-      status = "OPEN";
-    }
-
-    weeks.push({
-      weekIndex: i,
-      startDate: weekStart,
-      endDate: weekEnd,
-      status,
-    });
-  }
-
-  return weeks;
-}
-
-/**
- * Get the current week index for a challenge
- * Uses Eastern Time for day boundaries
- */
-export function getCurrentWeekIndex(
-  startDate: Date,
-  numberOfWeeks: number
-): number | null {
-  const now = new Date();
-  const nowMidnight = toMidnightEastern(now);
-  const startMidnight = toMidnightEastern(startDate);
-
-  if (now < startMidnight) {
-    return null; // Challenge hasn't started
-  }
-
-  const daysSinceStart = Math.floor(
-    (nowMidnight.getTime() - startMidnight.getTime()) / (1000 * 60 * 60 * 24)
+export const ZONE = "America/New_York";
+const calendar = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const hours = new Intl.DateTimeFormat("en-US", {
+  timeZone: ZONE,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+export const dateKey = (d: Date) => d.toISOString().slice(0, 10);
+export function easternDay(now = new Date()) {
+  const parts = calendar.formatToParts(now);
+  return new Date(
+    ["year", "month", "day"]
+      .map((k) => parts.find((p) => p.type === k)!.value)
+      .join("-") + "T00:00:00Z",
   );
-  const weekIndex = Math.floor(daysSinceStart / 7);
-
-  if (weekIndex >= numberOfWeeks) {
-    return null; // Challenge has ended
-  }
-
-  return weekIndex;
 }
-
-/**
- * Calculate challenge end date (in Eastern Time)
- */
-export function calculateEndDate(
-  startDate: Date,
-  numberOfWeeks: number
-): Date {
-  const endDate = new Date(startDate);
-  endDate.setDate(endDate.getDate() + numberOfWeeks * 7 - 1);
-  return toEndOfDayEastern(endDate);
+export function addDays(day: Date, n: number) {
+  const next = new Date(day);
+  next.setUTCDate(next.getUTCDate() + n);
+  return next;
 }
-
-/**
- * Check if a challenge is active (ongoing)
- * Uses Eastern Time for day boundaries
- */
-export function isChallengeActive(
-  startDate: Date,
-  numberOfWeeks: number
-): boolean {
-  const now = new Date();
-  const start = toMidnightEastern(startDate);
-  const end = calculateEndDate(startDate, numberOfWeeks);
-
-  return now >= start && now <= end;
+export function nextMonday(now = new Date()) {
+  const day = easternDay(now);
+  return dateKey(addDays(day, (8 - day.getUTCDay()) % 7 || 7));
+}
+// Challenge.startDate stores a calendar label at 00:00 UTC. Week boundaries
+// are real instants. 06:00 UTC falls at 01:00 or 02:00 in New York, after
+// midnight and before the spring jump. Compute both ends independently.
+function midnight(day: Date) {
+  const anchor = Date.parse(dateKey(day) + "T06:00:00Z");
+  return new Date(anchor - Number(hours.format(anchor)) * 3600000);
+}
+export function generateWeeks(start: Date, length: number, now = new Date()) {
+  return Array.from({ length }, (_, weekIndex) => {
+    const startDate = midnight(addDays(start, 7 * weekIndex));
+    const endDate = new Date(
+      +midnight(addDays(start, 7 * (weekIndex + 1))) - 1,
+    );
+    const status: WeekStatus =
+      now < startDate ? "UPCOMING" : now > endDate ? "LOCKED" : "OPEN";
+    return { weekIndex, startDate, endDate, status };
+  });
+}
+export function getCurrentWeekIndex(
+  start: Date,
+  length: number,
+  now = new Date(),
+) {
+  const index = Math.floor(
+    (+easternDay(now) - Date.parse(dateKey(start))) / 604800000,
+  );
+  return index < 0 || index >= length ? null : index;
+}
+export function calculateEndDate(start: Date, length: number) {
+  return addDays(start, length * 7 - 1);
+}
+export function isOpen(
+  w: { status: WeekStatus; startDate: Date; endDate: Date },
+  now = new Date(),
+) {
+  return w.status !== "LOCKED" && now >= w.startDate && now <= w.endDate;
+}
+export function formatDay(d: Date, year = false) {
+  return d.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: year ? "numeric" : undefined,
+  });
+}
+export function weekLabel(start: Date, end: Date) {
+  // The original seasons used UTC boundaries. Preserve those calendar labels.
+  const zone = start.getUTCHours() === 0 ? "UTC" : ZONE;
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: zone,
+  });
+  return fmt.format(start) + " – " + fmt.format(end);
 }

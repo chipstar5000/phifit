@@ -1,151 +1,195 @@
-import { getSession } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { getCurrentWeekIndex } from "@/lib/weeks";
-import MobileNav from "@/components/mobile-nav";
-import FloatingActionButton from "@/components/floating-action-button";
+import { redirect } from "next/navigation";
+import { ArrowRight, Plus, Repeat2 } from "lucide-react";
+import { getSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { formatDay, isOpen } from "@/lib/weeks";
+import { track } from "@/lib/standings";
+import { Header, Lanes } from "@/components/shell";
 
-export default async function DashboardPage() {
-  const session = await getSession();
-
-  if (!session) {
-    redirect("/login");
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: {
-      displayName: true,
-      email: true,
-    },
-  });
-
-  // Get user's challenges
-  const challenges = await prisma.challenge.findMany({
-    where: {
-      OR: [
-        { organizerUserId: session.userId },
-        {
-          participants: {
-            some: { userId: session.userId },
+export default async function Dashboard() {
+  const s = await getSession();
+  if (!s) redirect("/login");
+  const userId = s.userId,
+    now = new Date();
+  const [user, seasons] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { displayName: true, recoveryHash: true },
+    }),
+    prisma.challenge.findMany({
+      where: { participants: { some: { userId } } },
+      orderBy: { startDate: "desc" },
+      include: {
+        weeks: {
+          orderBy: { weekIndex: "asc" },
+          select: {
+            startDate: true,
+            endDate: true,
+            weekIndex: true,
+            status: true,
+            completions: { where: { userId }, select: { id: true } },
           },
         },
-      ],
-    },
-    include: {
-      organizer: {
-        select: { displayName: true },
+        _count: {
+          select: {
+            participants: true,
+            taskTemplates: { where: { active: true } },
+          },
+        },
       },
-      _count: {
-        select: { participants: true, taskTemplates: true },
-      },
-    },
-    orderBy: { startDate: "desc" },
-  });
-
+    }),
+  ]);
+  const archived = (c: (typeof seasons)[number]) =>
+    c.status !== "ACTIVE" ||
+    c.weeks.every((w) => w.endDate < now || w.status === "LOCKED");
+  const past = seasons.filter(archived),
+    active = seasons.filter((c) => !archived(c));
   return (
-    <div className="min-h-screen bg-gray-50">
-      <MobileNav userName={user?.displayName} showCreateChallenge={true} />
-      <FloatingActionButton
-        href="/challenges/new"
-        label="Create Challenge"
-      />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold text-gray-900">My Challenges</h2>
-          <Link
-            href="/challenges/new"
-            className="hidden md:inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            Create Challenge
+    <>
+      <Header />
+      <main className="frame stack">
+        <div className="row">
+          <div>
+            <p className="tag">Your seasons</p>
+            <h1>Hey, {user.displayName.split(" ")[0]}</h1>
+          </div>
+          <Link href="/challenges/new" className="btn slim">
+            <Plus size={18} />
+            New season
           </Link>
         </div>
-
-        {challenges.length === 0 ? (
-          <div className="bg-white shadow rounded-lg p-8 text-center">
-            <p className="text-gray-600 mb-4">
-              You're not part of any challenges yet.
-            </p>
-            <Link
-              href="/challenges/new"
-              className="inline-block px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-            >
-              Create Your First Challenge
-            </Link>
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {challenges.map((challenge: { id: string; name: string; description: string; startDate: Date; numberOfWeeks: number; organizerUserId: string; _count: { participants: number } }) => {
-              const isOrganizer = challenge.organizerUserId === session.userId;
-              const currentWeek = getCurrentWeekIndex(
-                challenge.startDate,
-                challenge.numberOfWeeks
-              );
-              const isActive = currentWeek !== null;
-
-              return (
+        {active.map((c) => {
+          const here = "/challenges/" + c.id;
+          const current = c.weeks.find((w) => isOpen(w, now));
+          const goal = c.weeklyGoal ?? c._count.taskTemplates;
+          const { cells, streak, hits } = track(c.weeks, goal, now);
+          return (
+            <section key={c.id} className="banner stack">
+              <Lanes />
+              <p className="tag">
+                {current
+                  ? "Week " + (current.weekIndex + 1) + " of " + c.numberOfWeeks
+                  : "Starts " + formatDay(c.startDate, true)}{" "}
+                · {c._count.participants}{" "}
+                {c._count.participants === 1 ? "player" : "players"}
+              </p>
+              <h2>{c.name}</h2>
+              {current && (
+                <>
+                  <div className="score">
+                    {current.completions.length}
+                    <small>
+                      {" "}
+                      / {goal}{" "}
+                      {c.weeklyGoal
+                        ? current.completions.length >= goal
+                          ? "goal met"
+                          : "to hit goal"
+                        : "tasks"}
+                    </small>
+                  </div>
+                  <div>
+                    <div className="tile" aria-label="Weekly progress">
+                      {cells.map((cell, i) => (
+                        <span
+                          key={i}
+                          className={cell}
+                          title={"Week " + (i + 1) + " · " + cell}
+                        />
+                      ))}
+                    </div>
+                    <p>
+                      {hits}{" "}
+                      {c.weeklyGoal ? "weeks on target" : "perfect weeks"} ·{" "}
+                      {streak} in a row
+                    </p>
+                  </div>
+                </>
+              )}
+              <div className="line">
                 <Link
-                  key={challenge.id}
-                  href={`/challenges/${challenge.id}`}
-                  className="bg-white shadow rounded-lg p-6 hover:shadow-lg transition-shadow"
+                  className="btn bright"
+                  href={here + (current ? "/week" : "")}
                 >
-                  <div className="flex items-start justify-between mb-3">
-                    <h3 className="text-lg font-semibold text-gray-900">
-                      {challenge.name}
-                    </h3>
-                    {isOrganizer && (
-                      <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">
-                        Organizer
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-sm text-gray-600 mb-4 line-clamp-2">
-                    {challenge.description || "No description"}
-                  </p>
-
-                  <div className="flex items-center justify-between text-sm text-gray-500">
-                    <div>
-                      <span className="font-medium">
-                        {challenge._count.participants}
-                      </span>{" "}
-                      participants
-                    </div>
-                    <div>
-                      <span className="font-medium">
-                        {challenge.numberOfWeeks}
-                      </span>{" "}
-                      weeks
-                    </div>
-                  </div>
-
-                  <div className="mt-3 pt-3 border-t border-gray-200">
-                    {isActive ? (
-                      <span className="text-sm font-medium text-green-600">
-                        Active - Week {(currentWeek ?? 0) + 1}
-                      </span>
-                    ) : currentWeek === null &&
-                      new Date() < challenge.startDate ? (
-                      <span className="text-sm font-medium text-blue-600">
-                        Starts{" "}
-                        {new Date(challenge.startDate).toLocaleDateString("en-US", {
-                          timeZone: "UTC",
-                        })}
-                      </span>
-                    ) : (
-                      <span className="text-sm font-medium text-gray-600">
-                        Completed
-                      </span>
-                    )}
-                  </div>
+                  {current ? "Check in" : "Season details"}{" "}
+                  <ArrowRight size={19} />
                 </Link>
-              );
-            })}
-          </div>
+                {current && (
+                  <Link className="textlink" href={here}>
+                    Season details
+                  </Link>
+                )}
+                <Link className="textlink" href={here + "/leaderboard"}>
+                  Standings
+                </Link>
+              </div>
+            </section>
+          );
+        })}
+        {!active.length && (
+          <section className="banner stack">
+            <Lanes />
+            <p className="tag">Next up</p>
+            <h2>
+              {past.length
+                ? "Ready for another season?"
+                : "Start a challenge with friends"}
+            </h2>
+            <p>
+              Open a link from your organizer to join, or set a weekly goal for
+              a new group.
+            </p>
+            <Link href="/challenges/new" className="btn bright">
+              Set up a season <ArrowRight size={18} />
+            </Link>
+          </section>
+        )}
+        {!user.recoveryHash && (
+          <p className="notice">
+            Keep your account accessible.{" "}
+            <Link className="textlink" href="/account">
+              Set a password or save a recovery code
+            </Link>
+          </p>
+        )}
+        {!!past.length && (
+          <section className="panel stack">
+            <h2>Past seasons</h2>
+            {past.map((c) => (
+              <div className="seasonRow" key={c.id}>
+                <div>
+                  <Link href={"/challenges/" + c.id}>
+                    <strong>{c.name}</strong>
+                  </Link>
+                  <p className="muted">
+                    {formatDay(c.startDate, true)} · {c.numberOfWeeks} weeks ·{" "}
+                    {c._count.participants}{" "}
+                    {c._count.participants === 1 ? "player" : "players"}
+                  </p>
+                </div>
+                <div className="line">
+                  <Link
+                    className="textlink"
+                    href={"/challenges/" + c.id + "/leaderboard"}
+                  >
+                    Standings
+                  </Link>
+                  {c.organizerUserId === userId && (
+                    <Link
+                      className="btn slim ghost"
+                      href={"/challenges/new?copy=" + c.id}
+                    >
+                      <Repeat2 size={17} />
+                      Run it again
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
         )}
       </main>
-    </div>
+    </>
   );
 }

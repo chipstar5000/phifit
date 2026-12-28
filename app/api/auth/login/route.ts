@@ -1,106 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import {
-  validateEmail,
-  validatePin,
-  verifyPin,
-  setSessionCookie,
-} from "@/lib/auth";
-import { checkRateLimit, resetRateLimit } from "@/lib/rate-limit";
+import { compare } from "bcryptjs";
+import { setSessionCookie } from "@/lib/auth";
+import { emailAddress } from "@/lib/credentials";
+import { ensureConnected, prisma } from "@/lib/prisma";
+import { limit, clearLimit } from "@/lib/rate-limit";
+import { failure, requireValue } from "@/lib/http";
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email, pin } = body;
-
-    // Validate input
-    const emailValidation = validateEmail(email);
-    if (!emailValidation.valid) {
-      return NextResponse.json(
-        { error: emailValidation.error },
-        { status: 400 }
-      );
-    }
-
-    const pinValidation = validatePin(pin);
-    if (!pinValidation.valid) {
-      return NextResponse.json(
-        { error: pinValidation.error },
-        { status: 400 }
-      );
-    }
-
-    // Rate limiting
-    const normalizedEmail = email.toLowerCase().trim();
-    const rateLimitResult = checkRateLimit(`login:${normalizedEmail}`);
-
-    if (!rateLimitResult.allowed) {
-      const minutesUntilReset = Math.ceil(
-        (rateLimitResult.lockedUntil! - Date.now()) / 60000
-      );
-
-      return NextResponse.json(
-        {
-          error: `Too many failed attempts. Account locked for ${minutesUntilReset} minutes.`,
-          lockedUntil: rateLimitResult.lockedUntil,
-        },
-        { status: 429 }
-      );
-    }
-
-    // Find user
-    const user = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "Invalid email or PIN" },
-        { status: 401 }
-      );
-    }
-
-    // Verify PIN
-    const pinValid = await verifyPin(pin, user.pinHash);
-
-    if (!pinValid) {
-      return NextResponse.json(
-        {
-          error: "Invalid email or PIN",
-          remaining: rateLimitResult.remaining,
-        },
-        { status: 401 }
-      );
-    }
-
-    // Success - reset rate limit and create session
-    resetRateLimit(`login:${normalizedEmail}`);
-
-    // Update last login
+    const email = emailAddress(body.email),
+      password = body.password ?? body.pin;
+    requireValue(
+      typeof password === "string" &&
+        password.length &&
+        Buffer.byteLength(password) <= 72,
+      "Enter your password or PIN.",
+    );
+    await ensureConnected();
+    await limit("login:" + email);
+    const user = await prisma.user.findUnique({ where: { email } });
+    const valid = await compare(
+      password,
+      user?.pinHash ??
+        "$2b$12$JH3U3.187Ox5eW66T3QT8uknW9ZJNBaTFeu9w4EMO5psnaZOuB8hW",
+    );
+    requireValue(user && valid, "Check your email and password or PIN.", 401);
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
-
-    // Set session cookie
-    await setSessionCookie({
-      userId: user.id,
-      email: user.email,
-    });
-
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        displayName: user.displayName,
-      },
-    });
-  } catch (error) {
-    console.error("Login error:", error);
-    return NextResponse.json(
-      { error: "An error occurred during login" },
-      { status: 500 }
-    );
+    await clearLimit("login:" + email);
+    await setSessionCookie(user);
+    return Response.json({ success: true, legacy: password.length <= 6 });
+  } catch (e) {
+    return failure(e);
   }
 }

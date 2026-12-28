@@ -1,5 +1,5 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { getTokenBalance } from "./tokens";
 
 /**
  * Side challenge business logic and token transaction management
@@ -25,8 +25,8 @@ export interface SideChallengeWithDetails {
   resolvedAt: Date | null;
   winnerUserId: string | null;
   resolutionNote: string | null;
-  createdBy: { id: string; displayName: string; email: string };
-  opponent: { id: string; displayName: string; email: string };
+  createdBy: { id: string; displayName: string };
+  opponent: { id: string; displayName: string };
   submissions: Array<{
     id: string;
     userId: string;
@@ -45,65 +45,15 @@ export interface WinnerCalculation {
 }
 
 /**
- * Get user's token balance for a challenge
- */
-export async function getUserBalanceForChallenge(
-  challengeId: string,
-  userId: string
-): Promise<number> {
-  return await getTokenBalance(challengeId, userId);
-}
-
-/**
- * Get available token balance (total balance minus staked tokens)
- */
-export async function getAvailableBalance(
-  challengeId: string,
-  userId: string
-): Promise<{ total: number; available: number; staked: number }> {
-  const total = await getTokenBalance(challengeId, userId);
-
-  // Calculate staked tokens from active side challenges
-  const stakedChallenges = await prisma.sideChallenge.findMany({
-    where: {
-      challengeId,
-      OR: [{ createdByUserId: userId }, { opponentUserId: userId }],
-      status: {
-        in: ["PROPOSED", "ACCEPTED", "PENDING_REVIEW"],
-      },
-    },
-    select: { stakeTokens: true, createdByUserId: true, status: true },
-  });
-
-  let staked = 0;
-  stakedChallenges.forEach((challenge) => {
-    // Creator stakes immediately on proposal
-    if (challenge.createdByUserId === userId) {
-      staked += challenge.stakeTokens;
-    }
-    // Opponent stakes only after accepting
-    else if (challenge.status === "ACCEPTED" || challenge.status === "PENDING_REVIEW") {
-      staked += challenge.stakeTokens;
-    }
-  });
-
-  return {
-    total,
-    available: total - staked,
-    staked,
-  };
-}
-
-/**
  * Stake tokens for a side challenge (used within transaction)
  */
 export async function stakeSideChallengeTokens(
-  tx: any,
+  tx: Prisma.TransactionClient,
   challengeId: string,
   weekId: string,
   sideChallengeId: string,
   userId: string,
-  amount: number
+  amount: number,
 ): Promise<void> {
   await tx.tokenLedger.create({
     data: {
@@ -126,7 +76,7 @@ export function calculateWinner(
   creatorValue: number,
   opponentValue: number,
   creatorUserId: string,
-  opponentUserId: string
+  opponentUserId: string,
 ): WinnerCalculation {
   let winnerId: "creator" | "opponent" | "tie";
   let reason: string;
@@ -163,8 +113,13 @@ export function calculateWinner(
       throw new Error("Target value required for TARGET_THRESHOLD metric type");
     }
 
-    const creatorDistance = Math.abs(creatorValue - targetValue);
-    const opponentDistance = Math.abs(opponentValue - targetValue);
+    const creatorDistance =
+      Math.abs(Math.round(creatorValue * 100) - Math.round(targetValue * 100)) /
+      100;
+    const opponentDistance =
+      Math.abs(
+        Math.round(opponentValue * 100) - Math.round(targetValue * 100),
+      ) / 100;
 
     if (creatorDistance < opponentDistance) {
       winnerId = "creator";
@@ -190,14 +145,14 @@ export function calculateWinner(
  * Awards winner or refunds on tie
  */
 export async function resolveSideChallengeTokens(
-  tx: any,
+  tx: Prisma.TransactionClient,
   challengeId: string,
   weekId: string,
   sideChallengeId: string,
   winnerId: string | null,
   creatorUserId: string,
   opponentUserId: string,
-  stakeAmount: number
+  stakeAmount: number,
 ): Promise<void> {
   if (winnerId === null) {
     // Tie - refund both participants
@@ -240,14 +195,14 @@ export async function resolveSideChallengeTokens(
  * Void side challenge and refund staked tokens (used within transaction)
  */
 export async function voidSideChallengeTokens(
-  tx: any,
+  tx: Prisma.TransactionClient,
   challengeId: string,
   weekId: string,
   sideChallengeId: string,
   creatorUserId: string,
   opponentUserId: string,
   stakeAmount: number,
-  wasAccepted: boolean
+  wasAccepted: boolean,
 ): Promise<void> {
   const refunds = [
     {
@@ -281,9 +236,9 @@ export async function voidSideChallengeTokens(
 export async function getSideChallengesForWeek(
   challengeId: string,
   weekId: string,
-  userId?: string
+  userId?: string,
 ): Promise<SideChallengeWithDetails[]> {
-  const where: any = {
+  const where: Prisma.SideChallengeWhereInput = {
     challengeId,
     weekId,
   };
@@ -296,10 +251,10 @@ export async function getSideChallengesForWeek(
     where,
     include: {
       createdBy: {
-        select: { id: true, displayName: true, email: true },
+        select: { id: true, displayName: true },
       },
       opponent: {
-        select: { id: true, displayName: true, email: true },
+        select: { id: true, displayName: true },
       },
       submissions: {
         include: {
@@ -321,216 +276,4 @@ export async function getSideChallengesForWeek(
       valueNumber: Number(s.valueNumber),
     })),
   }));
-}
-
-/**
- * Get single side challenge with details
- */
-export async function getSideChallengeById(
-  sideChallengeId: string
-): Promise<SideChallengeWithDetails | null> {
-  const challenge = await prisma.sideChallenge.findUnique({
-    where: { id: sideChallengeId },
-    include: {
-      createdBy: {
-        select: { id: true, displayName: true, email: true },
-      },
-      opponent: {
-        select: { id: true, displayName: true, email: true },
-      },
-      submissions: {
-        include: {
-          user: {
-            select: { displayName: true },
-          },
-        },
-        orderBy: { submittedAt: "asc" },
-      },
-    },
-  });
-
-  if (!challenge) return null;
-
-  return {
-    ...challenge,
-    targetValue: challenge.targetValue ? Number(challenge.targetValue) : null,
-    submissions: challenge.submissions.map((s) => ({
-      ...s,
-      valueNumber: Number(s.valueNumber),
-    })),
-  };
-}
-
-/**
- * Validate user can stake tokens for a side challenge
- */
-export async function validateUserCanStake(
-  challengeId: string,
-  userId: string,
-  stakeAmount: number
-): Promise<{ valid: boolean; error?: string }> {
-  if (stakeAmount <= 0) {
-    return { valid: false, error: "Stake amount must be greater than 0" };
-  }
-
-  const balance = await getAvailableBalance(challengeId, userId);
-
-  if (balance.available < stakeAmount) {
-    return {
-      valid: false,
-      error: `Insufficient tokens. You have ${balance.available} available (${balance.staked} staked in other challenges)`,
-    };
-  }
-
-  return { valid: true };
-}
-
-/**
- * Validate week is eligible for side challenges
- */
-export async function validateWeekForSideChallenge(
-  weekId: string
-): Promise<{ valid: boolean; error?: string }> {
-  const week = await prisma.week.findUnique({
-    where: { id: weekId },
-    select: { status: true },
-  });
-
-  if (!week) {
-    return { valid: false, error: "Week not found" };
-  }
-
-  if (week.status === "LOCKED") {
-    return {
-      valid: false,
-      error: "Cannot create side challenges for locked weeks",
-    };
-  }
-
-  return { valid: true };
-}
-
-/**
- * Check if user has already submitted for a side challenge
- */
-export async function hasUserSubmitted(
-  sideChallengeId: string,
-  userId: string
-): Promise<boolean> {
-  const submission = await prisma.sideChallengeSubmission.findUnique({
-    where: {
-      sideChallengeId_userId: {
-        sideChallengeId,
-        userId,
-      },
-    },
-  });
-
-  return submission !== null;
-}
-
-/**
- * Auto-resolve side challenges when week locks
- * Resolves PENDING_REVIEW, voids PROPOSED and incomplete ACCEPTED
- */
-export async function cleanupSideChallengesOnWeekLock(
-  challengeId: string,
-  weekId: string
-): Promise<{ resolved: number; voided: number }> {
-  let resolved = 0;
-  let voided = 0;
-
-  // Get all unfinished side challenges for this week
-  const challenges = await prisma.sideChallenge.findMany({
-    where: {
-      challengeId,
-      weekId,
-      status: {
-        in: ["PROPOSED", "ACCEPTED", "PENDING_REVIEW"],
-      },
-    },
-    include: {
-      submissions: true,
-    },
-  });
-
-  for (const challenge of challenges) {
-    try {
-      if (challenge.status === "PENDING_REVIEW" && challenge.submissions.length === 2) {
-        // Auto-resolve challenges with both submissions
-        const creatorSubmission = challenge.submissions.find(
-          (s) => s.userId === challenge.createdByUserId
-        );
-        const opponentSubmission = challenge.submissions.find(
-          (s) => s.userId === challenge.opponentUserId
-        );
-
-        if (creatorSubmission && opponentSubmission) {
-          const result = calculateWinner(
-            challenge.metricType,
-            challenge.targetValue ? Number(challenge.targetValue) : null,
-            Number(creatorSubmission.valueNumber),
-            Number(opponentSubmission.valueNumber),
-            challenge.createdByUserId,
-            challenge.opponentUserId
-          );
-
-          await prisma.$transaction(async (tx) => {
-            await tx.sideChallenge.update({
-              where: { id: challenge.id },
-              data: {
-                status: "RESOLVED",
-                winnerUserId: result.winnerUserId,
-                resolvedAt: new Date(),
-                resolutionNote: `Auto-resolved on week lock: ${result.reason}`,
-              },
-            });
-
-            await resolveSideChallengeTokens(
-              tx,
-              challengeId,
-              weekId,
-              challenge.id,
-              result.winnerUserId,
-              challenge.createdByUserId,
-              challenge.opponentUserId,
-              challenge.stakeTokens
-            );
-          });
-
-          resolved++;
-        }
-      } else {
-        // Void incomplete challenges
-        const wasAccepted = challenge.status === "ACCEPTED" || challenge.status === "PENDING_REVIEW";
-
-        await prisma.$transaction(async (tx) => {
-          await tx.sideChallenge.update({
-            where: { id: challenge.id },
-            data: {
-              status: "VOID",
-              resolutionNote: "Voided due to week lock with incomplete submissions",
-            },
-          });
-
-          await voidSideChallengeTokens(
-            tx,
-            challengeId,
-            weekId,
-            challenge.id,
-            challenge.createdByUserId,
-            challenge.opponentUserId,
-            challenge.stakeTokens,
-            wasAccepted
-          );
-        });
-
-        voided++;
-      }
-    } catch (error) {
-      console.error(`Failed to cleanup side challenge ${challenge.id}:`, error);
-    }
-  }
-
-  return { resolved, voided };
 }

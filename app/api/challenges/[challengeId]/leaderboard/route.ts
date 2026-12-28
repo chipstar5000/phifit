@@ -10,7 +10,7 @@ import {
 // GET /api/challenges/[challengeId]/leaderboard - Overall leaderboard
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ challengeId: string }> }
+  { params }: { params: Promise<{ challengeId: string }> },
 ) {
   try {
     const session = await getSession();
@@ -41,6 +41,9 @@ export async function GET(
         where: { id: challengeId },
         select: {
           status: true,
+          _count: {
+            select: { weeks: { where: { status: { not: "LOCKED" } } } },
+          },
         },
       }),
     ]);
@@ -54,13 +57,16 @@ export async function GET(
       leaderboard,
       payoutSummary,
       winners,
-      challengeStatus: challenge?.status,
+      challengeStatus:
+        challenge?.status === "ACTIVE" && !challenge._count.weeks
+          ? "COMPLETED"
+          : challenge?.status,
     });
   } catch (error) {
     console.error("Get leaderboard error:", error);
     return NextResponse.json(
       { error: "Failed to fetch leaderboard" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

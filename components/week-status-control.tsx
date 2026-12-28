@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 interface WeekStatusControlProps {
   challengeId: string;
   weekId: string;
+  canUnlock: boolean;
   currentStatus: string;
   onStatusChange?: (newStatus: string) => void;
 }
@@ -14,12 +15,13 @@ export default function WeekStatusControl({
   challengeId,
   weekId,
   currentStatus,
+  canUnlock,
   onStatusChange,
 }: WeekStatusControlProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [showConfirm, setShowConfirm] = useState<"lock" | "unlock" | null>(
-    null
+    null,
   );
   const [error, setError] = useState("");
   const [recalcResult, setRecalcResult] = useState<{
@@ -40,7 +42,7 @@ export default function WeekStatusControl({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -64,6 +66,12 @@ export default function WeekStatusControl({
   };
 
   const handleRecalculateTokens = async () => {
+    if (
+      !confirm(
+        "Recalculate all perfect-week tokens? This can change historical rankings.",
+      )
+    )
+      return;
     setRecalcLoading(true);
     setError("");
     setRecalcResult(null);
@@ -71,7 +79,7 @@ export default function WeekStatusControl({
     try {
       const response = await fetch(
         `/api/challenges/${challengeId}/weeks/${weekId}/admin/recalculate-tokens`,
-        { method: "POST" }
+        { method: "POST" },
       );
 
       if (!response.ok) {
@@ -102,8 +110,8 @@ export default function WeekStatusControl({
             isLocked
               ? "bg-red-100 text-red-800"
               : isOpen
-              ? "bg-green-100 text-green-800"
-              : "bg-blue-100 text-blue-800"
+                ? "bg-green-100 text-green-800"
+                : "bg-blue-100 text-blue-800"
           }`}
         >
           {isLocked && (
@@ -152,7 +160,7 @@ export default function WeekStatusControl({
           </button>
         )}
 
-        {isLocked && (
+        {canUnlock && isLocked && (
           <button
             onClick={() => setShowConfirm("unlock")}
             disabled={loading}
@@ -176,7 +184,8 @@ export default function WeekStatusControl({
       {/* Recalculate Result */}
       {recalcResult && (
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
-          Tokens recalculated: {recalcResult.awarded} awarded, {recalcResult.revoked} revoked, {recalcResult.unchanged} unchanged
+          Tokens recalculated: {recalcResult.awarded} awarded,{" "}
+          {recalcResult.revoked} revoked, {recalcResult.unchanged} unchanged
         </div>
       )}
 
@@ -192,8 +201,7 @@ export default function WeekStatusControl({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
             <h3 className="text-lg font-bold text-gray-900 mb-2">
-              Confirm{" "}
-              {showConfirm === "lock" ? "Lock Week" : "Unlock Week"}
+              Confirm {showConfirm === "lock" ? "Lock Week" : "Unlock Week"}
             </h3>
             <p className="text-gray-600 mb-4">
               {showConfirm === "lock"

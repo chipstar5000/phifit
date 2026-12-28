@@ -1,110 +1,31 @@
-# PhiFit Deployment Guide
+# FriendlyFit operations
 
-## Required Environment Variables
+## Account recovery
 
-Set these in your Vercel project settings (or `.env` for local development):
+A player who knows their PIN can keep using it. To upgrade, sign in, open **Account**, and use **Change password**. Replacing a password or recovery code signs other sessions out.
 
-### 1. Database Connection
-```
-DATABASE_URL="postgresql://username:password@host:5432/database?sslmode=require"
-```
-- Get this from your Neon.tech dashboard
-- Make sure to use the pooled connection string for better performance
+A player who forgot their login can use [Recover your account](https://phifit.vercel.app/recover) with their email and a saved one-time recovery code. After resetting, sign in again and generate a fresh code in Account.
 
-### 2. JWT Secret (CRITICAL!)
-```
-JWT_SECRET="your-randomly-generated-secret-key"
-```
-- **MUST be changed from default!**
-- Generate a secure key using: `openssl rand -base64 32`
-- This is used to sign session tokens - keep it secret!
+For a returning player who never saved a code, the service operator can issue a short-lived code. Verify the player through a private channel you already know belongs to them. In a private terminal in the project, with the intended database configured, run the following with the verified email substituted.
 
-### 3. App Configuration
-```
-NEXT_PUBLIC_APP_URL="https://your-domain.vercel.app"
-```
-- Your production URL (used for redirects, emails, etc.)
-
-### 4. Rate Limiting (Optional)
-```
-RATE_LIMIT_MAX_ATTEMPTS=5
-RATE_LIMIT_WINDOW_MS=900000
-```
-- Defaults are fine for most use cases
-- Adjust if you need stricter/looser login limits
-
-## Vercel Deployment Steps
-
-1. **Push to GitHub**
-   ```bash
-   git push origin main
-   ```
-
-2. **Connect to Vercel**
-   - Go to https://vercel.com
-   - Import your GitHub repository
-   - Vercel will auto-detect Next.js
-
-3. **Set Environment Variables**
-   - In Vercel dashboard: Settings > Environment Variables
-   - Add each variable listed above
-   - **Make sure to add them for Production, Preview, and Development**
-
-4. **Deploy**
-   - Vercel will automatically deploy on push
-   - Or click "Deploy" in Vercel dashboard
-
-5. **Run Database Migrations**
-   ```bash
-   # If needed, run migrations on first deploy
-   npx prisma db push
-   ```
-
-## Common Issues
-
-### "INVALID_REQUEST_METHOD" error
-- **Cause**: API routes trying to use edge runtime with argon2 (native addon)
-- **Fix**: Already fixed! Auth routes now use `runtime = "nodejs"`
-
-### "An error occurred. Please try again." on registration/login
-- **Cause**: Missing or incorrect environment variables
-- **Fix**: Double-check JWT_SECRET and DATABASE_URL are set correctly in Vercel
-
-### Database connection errors
-- **Cause**: Wrong connection string or database not accessible
-- **Fix**: Use the **pooled connection string** from Neon.tech
-- Make sure connection string includes `sslmode=require`
-
-### Session not persisting
-- **Cause**: JWT_SECRET changed or not set
-- **Fix**: Set JWT_SECRET to a consistent value (don't change it!)
-
-## Monitoring
-
-Check Vercel logs for errors:
-```bash
-vercel logs
+```sh
+npm run recover -- player@example.com --verified
 ```
 
-Or view in Vercel dashboard: Deployments > [Your Deployment] > Runtime Logs
+Share the resulting code only with the verified account holder. It expires after 30 minutes. Never paste codes in issues or group chats. No organizer automatically has access to other accounts.
 
-## Database Management
+Optional automated delivery uses [Resend](https://resend.com/docs/api-reference/emails/send-email). Set both `RESEND_API_KEY` and `EMAIL_FROM` for a verified sender on Vercel, then redeploy. Without both, the recovery screen offers saved and host-issued codes only. The service uses a one-time code and a generic response to requests. See [OWASP’s recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
-View/edit database:
-```bash
-npx prisma studio
-```
+## Vercel
 
-Run migrations:
-```bash
-npx prisma migrate dev
-npx prisma db push  # for prod without migration files
-```
+The production branch is main in chipstar5000/phifit. The [Vercel project](https://vercel.com/chip-boyds-projects/phifit) uses Node 24. Keep `DATABASE_URL` and `JWT_SECRET` stable. Use a separate database for interactive preview testing. Production needs a random `CRON_SECRET` in the environment before deployment. Vercel supplies it as a bearer token for the [hourly job](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
 
-## Support
+Check the function logs for **Weekly rollover** and a zero failure count. A failed season transaction is retried on the next run. Open check-ins use stored start and end times even if a scheduled job is late. The organizer can correct locked weeks from the weekly admin grid. That action automatically reconciles the edited player’s award. **Recalculate Tokens** affects all players in that week and may change historical rankings.
 
-If you encounter issues:
-1. Check Vercel runtime logs
-2. Verify all environment variables are set
-3. Check database connectivity from Vercel
-4. Ensure JWT_SECRET is properly set and not the default value
+## Database
+
+For the upgrade from the 2026 schema, `prisma/upgrades/2027.sql` adds fields and tables. It was applied once to the existing production database. Do not rerun it. For another 2026 instance, review the schema diff, test the upgrade on an isolated database and apply the SQL once in a transaction over a direct connection. New empty development databases can use Prisma db push.
+
+Legacy challenge dates and all prior scores and tokens remain unchanged. The app treats seasons with all weeks locked as past seasons. New seasons record COMPLETED at the last lock. The old date-repair scripts belong to the original UTC implementation and must not be used to reschedule new seasons.
+
+If an app rollback is needed, revert the code to the previous deployment while retaining the added database columns and tables. The 2026 client does not accept new passwords, so restore support for the updated sign-in screen before inviting users to log in.

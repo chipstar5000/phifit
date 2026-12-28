@@ -6,7 +6,7 @@ import { verifyOrganizer } from "@/lib/authorization";
 // GET /api/challenges/[challengeId]/weeks/[weekId]/admin/overview - Get full week data for admin
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ challengeId: string; weekId: string }> }
+  { params }: { params: Promise<{ challengeId: string; weekId: string }> },
 ) {
   try {
     const session = await getSession();
@@ -21,7 +21,7 @@ export async function GET(
     if (!isOrganizer) {
       return NextResponse.json(
         { error: "Only organizers can access admin overview" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -49,7 +49,7 @@ export async function GET(
         orderBy: { order: "asc" },
       }),
       prisma.completion.findMany({
-        where: { weekId },
+        where: { weekId, challengeId },
         include: {
           user: {
             select: {
@@ -72,7 +72,7 @@ export async function GET(
         },
       }),
       prisma.week.findUnique({
-        where: { id: weekId },
+        where: { id: weekId, challengeId },
         select: {
           id: true,
           weekIndex: true,
@@ -87,28 +87,37 @@ export async function GET(
     if (!week || participants.length === 0) {
       return NextResponse.json(
         { error: "Week or participants not found" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
     // Calculate points per participant
     const pointsByUser = new Map<string, number>();
-    completions.forEach((completion: { userId: string; taskTemplate: { points: number } }) => {
-      const current = pointsByUser.get(completion.userId) || 0;
-      pointsByUser.set(completion.userId, current + completion.taskTemplate.points);
-    });
+    completions.forEach(
+      (completion: { userId: string; taskTemplate: { points: number } }) => {
+        const current = pointsByUser.get(completion.userId) || 0;
+        pointsByUser.set(
+          completion.userId,
+          current + completion.taskTemplate.points,
+        );
+      },
+    );
 
     // Calculate perfect weeks (users who completed all tasks)
     const completionsByUser = new Map<string, Set<string>>();
-    completions.forEach((completion: { userId: string; taskTemplateId: string }) => {
-      if (!completionsByUser.has(completion.userId)) {
-        completionsByUser.set(completion.userId, new Set());
-      }
-      completionsByUser.get(completion.userId)!.add(completion.taskTemplateId);
-    });
+    completions.forEach(
+      (completion: { userId: string; taskTemplateId: string }) => {
+        if (!completionsByUser.has(completion.userId)) {
+          completionsByUser.set(completion.userId, new Set());
+        }
+        completionsByUser
+          .get(completion.userId)!
+          .add(completion.taskTemplateId);
+      },
+    );
 
     const perfectWeekCount = Array.from(completionsByUser.values()).filter(
-      (taskSet) => taskSet.size === tasks.length
+      (taskSet) => taskSet.size === tasks.length,
     ).length;
 
     return NextResponse.json({
@@ -130,7 +139,7 @@ export async function GET(
     console.error("Admin overview error:", error);
     return NextResponse.json(
       { error: "Failed to fetch admin overview" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

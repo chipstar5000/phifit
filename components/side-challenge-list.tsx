@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import SideChallengeCard from "./side-challenge-card";
 import SideChallengeProposalModal from "./side-challenge-proposal-modal";
 import SideChallengeSubmissionModal from "./side-challenge-submission-modal";
@@ -35,6 +35,7 @@ interface SideChallengeListProps {
   challengeId: string;
   weekId: string;
   currentUserId: string;
+  open: boolean;
   isOrganizer: boolean;
 }
 
@@ -43,20 +44,22 @@ export default function SideChallengeList({
   weekId,
   currentUserId,
   isOrganizer,
+  open,
 }: SideChallengeListProps) {
   const toast = useToast();
   const [sideChallenges, setSideChallenges] = useState<SideChallenge[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showProposalModal, setShowProposalModal] = useState(false);
-  const [selectedChallenge, setSelectedChallenge] = useState<SideChallenge | null>(null);
+  const [selectedChallenge, setSelectedChallenge] =
+    useState<SideChallenge | null>(null);
   const [showSubmissionModal, setShowSubmissionModal] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const fetchSideChallenges = async () => {
+  const fetchSideChallenges = useCallback(async () => {
     try {
       const response = await fetch(
-        `/api/challenges/${challengeId}/weeks/${weekId}/side-challenges`
+        `/api/challenges/${challengeId}/weeks/${weekId}/side-challenges`,
       );
       if (!response.ok) {
         throw new Error("Failed to fetch side challenges");
@@ -69,11 +72,12 @@ export default function SideChallengeList({
     } finally {
       setLoading(false);
     }
-  };
+  }, [challengeId, weekId]);
 
   useEffect(() => {
-    fetchSideChallenges();
-  }, [challengeId, weekId]);
+    const timer = setTimeout(fetchSideChallenges, 0);
+    return () => clearTimeout(timer);
+  }, [fetchSideChallenges]);
 
   const handleCardClick = (challenge: SideChallenge) => {
     setSelectedChallenge(challenge);
@@ -93,7 +97,7 @@ export default function SideChallengeList({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-        }
+        },
       );
 
       if (!response.ok) {
@@ -105,7 +109,9 @@ export default function SideChallengeList({
       setSelectedChallenge(null);
       toast.success("Challenge accepted!");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to accept challenge");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to accept challenge",
+      );
     } finally {
       setActionLoading(false);
     }
@@ -126,7 +132,7 @@ export default function SideChallengeList({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-        }
+        },
       );
 
       if (!response.ok) {
@@ -138,7 +144,9 @@ export default function SideChallengeList({
       setSelectedChallenge(null);
       toast.success("Challenge declined");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to decline challenge");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to decline challenge",
+      );
     } finally {
       setActionLoading(false);
     }
@@ -155,7 +163,7 @@ export default function SideChallengeList({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reason }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -167,7 +175,9 @@ export default function SideChallengeList({
       setSelectedChallenge(null);
       toast.success("Challenge voided");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to void challenge");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to void challenge",
+      );
     } finally {
       setActionLoading(false);
     }
@@ -176,7 +186,9 @@ export default function SideChallengeList({
   if (loading) {
     return (
       <div className="bg-white shadow rounded-lg p-6">
-        <h2 className="text-xl font-bold text-gray-900 mb-4">Side Challenges</h2>
+        <h2 className="text-xl font-bold text-gray-900 mb-4">
+          Side challenges
+        </h2>
         <div className="animate-pulse space-y-3">
           {[1, 2].map((i) => (
             <div key={i} className="h-24 bg-gray-200 rounded"></div>
@@ -190,13 +202,15 @@ export default function SideChallengeList({
     <>
       <div className="bg-white shadow rounded-lg p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-gray-900">Side Challenges</h2>
-          <button
-            onClick={() => setShowProposalModal(true)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-          >
-            + New Challenge
-          </button>
+          <h2 className="text-xl font-bold text-gray-900">Side challenges</h2>
+          {open && (
+            <button
+              onClick={() => setShowProposalModal(true)}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+            >
+              + Propose
+            </button>
+          )}
         </div>
 
         {error && (
@@ -209,7 +223,9 @@ export default function SideChallengeList({
           <div className="text-center py-8 text-gray-600">
             <p className="mb-2">No side challenges yet</p>
             <p className="text-sm text-gray-500">
-              Create a head-to-head wager with another participant
+              {open
+                ? "Stake tokens earned from perfect weeks."
+                : "Proposals are only available during an open week."}
             </p>
           </div>
         ) : (
@@ -255,10 +271,10 @@ export default function SideChallengeList({
                         selectedChallenge.status === "PROPOSED"
                           ? "bg-blue-100 text-blue-800"
                           : selectedChallenge.status === "ACCEPTED"
-                          ? "bg-green-100 text-green-800"
-                          : selectedChallenge.status === "RESOLVED"
-                          ? "bg-gray-100 text-gray-800"
-                          : "bg-red-100 text-red-800"
+                            ? "bg-green-100 text-green-800"
+                            : selectedChallenge.status === "RESOLVED"
+                              ? "bg-gray-100 text-gray-800"
+                              : "bg-red-100 text-red-800"
                       }`}
                     >
                       {selectedChallenge.status}
@@ -269,7 +285,12 @@ export default function SideChallengeList({
                   onClick={handleCloseDetail}
                   className="text-gray-400 hover:text-gray-600"
                 >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg
+                    className="w-6 h-6"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -287,7 +308,8 @@ export default function SideChallengeList({
                     <p className="text-sm text-gray-600">Creator</p>
                     <p className="font-semibold text-gray-900">
                       {selectedChallenge.createdBy.displayName}
-                      {selectedChallenge.createdByUserId === currentUserId && " (You)"}
+                      {selectedChallenge.createdByUserId === currentUserId &&
+                        " (You)"}
                     </p>
                   </div>
                   <span className="text-gray-400">vs</span>
@@ -295,7 +317,8 @@ export default function SideChallengeList({
                     <p className="text-sm text-gray-600">Opponent</p>
                     <p className="font-semibold text-gray-900">
                       {selectedChallenge.opponent.displayName}
-                      {selectedChallenge.opponentUserId === currentUserId && " (You)"}
+                      {selectedChallenge.opponentUserId === currentUserId &&
+                        " (You)"}
                     </p>
                   </div>
                 </div>
@@ -304,7 +327,9 @@ export default function SideChallengeList({
               {/* Rules */}
               <div className="mb-4">
                 <h3 className="font-semibold text-gray-900 mb-2">Rules</h3>
-                <p className="text-gray-700 whitespace-pre-wrap">{selectedChallenge.rules}</p>
+                <p className="text-gray-700 whitespace-pre-wrap">
+                  {selectedChallenge.rules}
+                </p>
               </div>
 
               {/* Metric Info */}
@@ -318,21 +343,38 @@ export default function SideChallengeList({
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Unit</p>
-                    <p className="font-semibold text-gray-900">{selectedChallenge.unit}</p>
+                    <p className="font-semibold text-gray-900">
+                      {selectedChallenge.unit}
+                    </p>
                   </div>
                   {selectedChallenge.targetValue !== null && (
                     <div>
                       <p className="text-sm text-gray-600">Target Value</p>
-                      <p className="font-semibold text-gray-900">{selectedChallenge.targetValue}</p>
+                      <p className="font-semibold text-gray-900">
+                        {selectedChallenge.targetValue}
+                      </p>
                     </div>
                   )}
                   <div>
                     <p className="text-sm text-gray-600">Stake</p>
                     <div className="flex items-center gap-1.5">
-                      <svg className="w-4 h-4 text-yellow-600" fill="currentColor" viewBox="0 0 20 20">
-                        <circle cx="10" cy="10" r="8" fill="#FCD34D" stroke="currentColor" strokeWidth="1" />
+                      <svg
+                        className="w-4 h-4 text-yellow-600"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <circle
+                          cx="10"
+                          cy="10"
+                          r="8"
+                          fill="#FCD34D"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                        />
                       </svg>
-                      <p className="font-semibold text-gray-900">{selectedChallenge.stakeTokens}</p>
+                      <p className="font-semibold text-gray-900">
+                        {selectedChallenge.stakeTokens}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -341,10 +383,15 @@ export default function SideChallengeList({
               {/* Submissions */}
               {selectedChallenge.submissions.length > 0 && (
                 <div className="mb-4">
-                  <h3 className="font-semibold text-gray-900 mb-2">Submissions</h3>
+                  <h3 className="font-semibold text-gray-900 mb-2">
+                    Submissions
+                  </h3>
                   <div className="space-y-2">
                     {selectedChallenge.submissions.map((submission) => (
-                      <div key={submission.id} className="p-3 bg-gray-50 rounded-lg">
+                      <div
+                        key={submission.id}
+                        className="p-3 bg-gray-50 rounded-lg"
+                      >
                         <div className="flex items-center justify-between">
                           <span className="font-medium text-gray-900">
                             {submission.user.displayName}
@@ -354,7 +401,9 @@ export default function SideChallengeList({
                           </span>
                         </div>
                         {submission.note && (
-                          <p className="text-sm text-gray-600 mt-1">{submission.note}</p>
+                          <p className="text-sm text-gray-600 mt-1">
+                            {submission.note}
+                          </p>
                         )}
                       </div>
                     ))}
@@ -378,7 +427,8 @@ export default function SideChallengeList({
                       ? selectedChallenge.winnerUserId === currentUserId
                         ? "🏆 You Won!"
                         : `Winner: ${
-                            selectedChallenge.winnerUserId === selectedChallenge.createdByUserId
+                            selectedChallenge.winnerUserId ===
+                            selectedChallenge.createdByUserId
                               ? selectedChallenge.createdBy.displayName
                               : selectedChallenge.opponent.displayName
                           }`
@@ -388,8 +438,9 @@ export default function SideChallengeList({
               )}
 
               {/* Action Buttons */}
-              <div className="flex gap-3">
-                {selectedChallenge.status === "PROPOSED" &&
+              <div className="flex flex-wrap gap-3">
+                {open &&
+                  selectedChallenge.status === "PROPOSED" &&
                   selectedChallenge.opponentUserId === currentUserId && (
                     <>
                       <button
@@ -409,10 +460,13 @@ export default function SideChallengeList({
                     </>
                   )}
 
-                {selectedChallenge.status === "ACCEPTED" &&
+                {open &&
+                  selectedChallenge.status === "ACCEPTED" &&
                   (selectedChallenge.createdByUserId === currentUserId ||
                     selectedChallenge.opponentUserId === currentUserId) &&
-                  !selectedChallenge.submissions.some((s) => s.userId === currentUserId) && (
+                  !selectedChallenge.submissions.some(
+                    (s) => s.userId === currentUserId,
+                  ) && (
                     <button
                       onClick={() => setShowSubmissionModal(true)}
                       className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
@@ -421,13 +475,16 @@ export default function SideChallengeList({
                     </button>
                   )}
 
-                {isOrganizer &&
+                {open &&
+                  isOrganizer &&
                   selectedChallenge.status !== "RESOLVED" &&
                   selectedChallenge.status !== "VOID" &&
                   selectedChallenge.status !== "DECLINED" && (
                     <button
                       onClick={() => {
-                        const reason = prompt("Enter reason for voiding this challenge:");
+                        const reason = prompt(
+                          "Enter reason for voiding this challenge:",
+                        );
                         if (reason) {
                           handleVoid(reason);
                         }

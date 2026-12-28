@@ -3,6 +3,7 @@
 interface SideChallengeCardProps {
   sideChallenge: {
     id: string;
+    submissions: { userId: string }[];
     title: string;
     status: string;
     stakeTokens: number;
@@ -39,8 +40,10 @@ export default function SideChallengeCard({
       break;
     case "ACCEPTED":
       statusColor = "green";
-      statusText = "Active - Submit Results";
-      actionRequired = true;
+      actionRequired = !sideChallenge.submissions.some(
+        (s) => s.userId === currentUserId,
+      );
+      statusText = actionRequired ? "Submit results" : "Waiting for opponent";
       break;
     case "PENDING_REVIEW":
       statusColor = "yellow";
@@ -48,7 +51,11 @@ export default function SideChallengeCard({
       break;
     case "RESOLVED":
       statusColor = isWinner ? "green" : "gray";
-      statusText = isWinner ? "You Won!" : sideChallenge.winnerUserId ? "You Lost" : "Tied";
+      statusText = isWinner
+        ? "You Won!"
+        : sideChallenge.winnerUserId
+          ? "You Lost"
+          : "Tied";
       break;
     case "DECLINED":
       statusColor = "red";
@@ -108,11 +115,23 @@ export default function SideChallengeCard({
       <div className="flex items-center justify-between">
         {/* Stake Display */}
         <div className="flex items-center gap-1.5">
-          <svg className="w-4 h-4 text-yellow-600" fill="currentColor" viewBox="0 0 20 20">
-            <circle cx="10" cy="10" r="8" fill="#FCD34D" stroke="currentColor" strokeWidth="1" />
+          <svg
+            className="w-4 h-4 text-yellow-600"
+            fill="currentColor"
+            viewBox="0 0 20 20"
+          >
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill="#FCD34D"
+              stroke="currentColor"
+              strokeWidth="1"
+            />
           </svg>
           <span className="text-sm font-semibold text-gray-900">
-            {sideChallenge.stakeTokens} {sideChallenge.stakeTokens === 1 ? "token" : "tokens"}
+            {sideChallenge.stakeTokens}{" "}
+            {sideChallenge.stakeTokens === 1 ? "token" : "tokens"}
           </span>
         </div>
 

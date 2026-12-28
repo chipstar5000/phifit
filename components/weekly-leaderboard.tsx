@@ -29,8 +29,10 @@ export default async function WeeklyLeaderboard({
     });
 
     if (challenge) {
-      const totalPool = Number(challenge.buyInAmount) * challenge._count.participants;
-      weeklyPrizeAmount = totalPool * (Number(challenge.weeklyPrizePercent) / 100);
+      const totalPool =
+        Number(challenge.buyInAmount) * challenge._count.participants;
+      weeklyPrizeAmount =
+        totalPool * (Number(challenge.weeklyPrizePercent) / 100);
     }
   }
 
@@ -56,19 +58,25 @@ export default async function WeeklyLeaderboard({
             🎉 Weekly {winners.length > 1 ? "Winners" : "Winner"}
           </p>
           <div className="space-y-2">
-            {winners.map((winner: { userId: string; displayName: string; prizeAmount: number }) => (
-              <div
-                key={winner.userId}
-                className="flex items-center justify-between"
-              >
-                <span className="font-semibold text-green-900 text-sm sm:text-base truncate mr-2">
-                  {winner.displayName}
-                </span>
-                <span className="text-base sm:text-lg font-bold text-green-600 flex-shrink-0">
-                  ${winner.prizeAmount.toFixed(2)}
-                </span>
-              </div>
-            ))}
+            {winners.map(
+              (winner: {
+                userId: string;
+                displayName: string;
+                prizeAmount: number;
+              }) => (
+                <div
+                  key={winner.userId}
+                  className="flex items-center justify-between"
+                >
+                  <span className="font-semibold text-green-900 text-sm sm:text-base truncate mr-2">
+                    {winner.displayName}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-green-600 flex-shrink-0">
+                    ${winner.prizeAmount.toFixed(2)}
+                  </span>
+                </div>
+              ),
+            )}
           </div>
         </div>
       )}
@@ -79,57 +87,69 @@ export default async function WeeklyLeaderboard({
         </div>
       ) : (
         <div className="divide-y divide-gray-200">
-          {leaderboard.map((entry: { userId: string; displayName: string; points: number; rank: number; tied?: boolean }, index: number) => {
-            const isCurrentUser = entry.userId === currentUserId;
-            const isWinner = winners.some((w: { userId: string }) => w.userId === entry.userId);
+          {leaderboard.map(
+            (entry: {
+              userId: string;
+              displayName: string;
+              points: number;
+              rank: number;
+              tied?: boolean;
+            }) => {
+              const isCurrentUser = entry.userId === currentUserId;
+              const isWinner = winners.some(
+                (w: { userId: string }) => w.userId === entry.userId,
+              );
 
-            return (
-              <div
-                key={entry.userId}
-                className={`px-4 sm:px-6 py-2 sm:py-3 flex items-center justify-between ${
-                  isCurrentUser ? "bg-blue-50" : ""
-                }`}
-              >
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-                  <div
-                    className={`flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold ${
-                      index === 0
-                        ? "bg-yellow-400 text-yellow-900"
-                        : index === 1
-                        ? "bg-gray-300 text-gray-700"
-                        : index === 2
-                        ? "bg-amber-600 text-white"
-                        : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    {entry.rank}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-xs sm:text-sm font-medium truncate ${
-                        isCurrentUser ? "text-blue-900" : "text-gray-900"
+              return (
+                <div
+                  key={entry.userId}
+                  className={`px-4 sm:px-6 py-2 sm:py-3 flex items-center justify-between ${
+                    isCurrentUser ? "bg-blue-50" : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                    <div
+                      className={`flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold ${
+                        entry.rank === 1
+                          ? "bg-yellow-400 text-yellow-900"
+                          : entry.rank === 2
+                            ? "bg-gray-300 text-gray-700"
+                            : entry.rank === 3
+                              ? "bg-amber-600 text-white"
+                              : "bg-gray-100 text-gray-600"
                       }`}
                     >
-                      {entry.displayName}
-                      {isCurrentUser && (
-                        <span className="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded">
-                          You
-                        </span>
+                      {entry.rank}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-xs sm:text-sm font-medium truncate ${
+                          isCurrentUser ? "text-blue-900" : "text-gray-900"
+                        }`}
+                      >
+                        {entry.displayName}
+                        {isCurrentUser && (
+                          <span className="ml-2 text-xs bg-blue-600 text-white px-2 py-0.5 rounded">
+                            You
+                          </span>
+                        )}
+                        {isWinner && <span className="ml-2">🏆</span>}
+                      </p>
+                      {entry.tied && (
+                        <p className="text-xs text-gray-500">Tied</p>
                       )}
-                      {isWinner && <span className="ml-2">🏆</span>}
+                    </div>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className="font-bold text-gray-900 text-sm sm:text-base">
+                      {entry.points}
                     </p>
-                    {entry.tied && (
-                      <p className="text-xs text-gray-500">Tied</p>
-                    )}
+                    <p className="text-xs text-gray-600">pts</p>
                   </div>
                 </div>
-                <div className="text-right flex-shrink-0">
-                  <p className="font-bold text-gray-900 text-sm sm:text-base">{entry.points}</p>
-                  <p className="text-xs text-gray-600">pts</p>
-                </div>
-              </div>
-            );
-          })}
+              );
+            },
+          )}
         </div>
       )}
     </div>

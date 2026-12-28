@@ -26,7 +26,11 @@ export default function TaskManager({
   const router = useRouter();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newTask, setNewTask] = useState({ name: "", description: "", points: 1 });
+  const [newTask, setNewTask] = useState({
+    name: "",
+    description: "",
+    points: 1,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -69,14 +73,18 @@ export default function TaskManager({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ active: !currentActive }),
-        }
+        },
       );
 
+      if (!response.ok) {
+        setError((await response.json()).error);
+        return;
+      }
       if (response.ok) {
         setTasks(
           tasks.map((t) =>
-            t.id === taskId ? { ...t, active: !currentActive } : t
-          )
+            t.id === taskId ? { ...t, active: !currentActive } : t,
+          ),
         );
         router.refresh();
       }
@@ -106,7 +114,10 @@ export default function TaskManager({
       )}
 
       {showAddForm && (
-        <form onSubmit={handleAddTask} className="bg-gray-50 p-4 rounded-lg space-y-3">
+        <form
+          onSubmit={handleAddTask}
+          className="bg-gray-50 p-4 rounded-lg space-y-3"
+        >
           <div>
             <input
               type="text"
@@ -167,34 +178,44 @@ export default function TaskManager({
         <div className="space-y-2">
           {tasks
             .filter((t: { active: boolean }) => t.active)
-            .map((task: { id: string; name: string; description?: string; points: number; active: boolean }) => (
-              <div
-                key={task.id}
-                className="flex items-start justify-between p-3 bg-gray-50 rounded-lg"
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-gray-900">{task.name}</span>
-                    <span className="text-sm text-gray-500">
-                      ({task.points} {task.points === 1 ? "point" : "points"})
-                    </span>
+            .map(
+              (task: {
+                id: string;
+                name: string;
+                description?: string;
+                points: number;
+                active: boolean;
+              }) => (
+                <div
+                  key={task.id}
+                  className="flex items-start justify-between p-3 bg-gray-50 rounded-lg"
+                >
+                  <div className="flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-gray-900">
+                        {task.name}
+                      </span>
+                      <span className="text-sm text-gray-500">
+                        ({task.points} {task.points === 1 ? "point" : "points"})
+                      </span>
+                    </div>
+                    {task.description && (
+                      <p className="text-sm text-gray-600 mt-1">
+                        {task.description}
+                      </p>
+                    )}
                   </div>
-                  {task.description && (
-                    <p className="text-sm text-gray-600 mt-1">
-                      {task.description}
-                    </p>
+                  {isOrganizer && (
+                    <button
+                      onClick={() => handleToggleActive(task.id, task.active)}
+                      className="text-sm text-red-600 hover:text-red-700"
+                    >
+                      Remove
+                    </button>
                   )}
                 </div>
-                {isOrganizer && (
-                  <button
-                    onClick={() => handleToggleActive(task.id, task.active)}
-                    className="text-sm text-red-600 hover:text-red-700"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))}
+              ),
+            )}
         </div>
       )}
     </div>

@@ -64,7 +64,7 @@ export default function SideChallengeSubmissionModal({
             valueDisplay: valueDisplay.trim() || `${valueNumber} ${unit}`,
             note: note.trim() || null,
           }),
-        }
+        },
       );
 
       if (!response.ok) {
@@ -105,7 +105,12 @@ export default function SideChallengeSubmissionModal({
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg
+                className="w-6 h-6"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -138,7 +143,9 @@ export default function SideChallengeSubmissionModal({
               {targetValue !== null && (
                 <div className="col-span-2">
                   <p className="text-gray-600">Target Value</p>
-                  <p className="font-semibold text-gray-900">{targetValue} {unit}</p>
+                  <p className="font-semibold text-gray-900">
+                    {targetValue} {unit}
+                  </p>
                 </div>
               )}
             </div>
@@ -176,11 +183,13 @@ export default function SideChallengeSubmissionModal({
               type="text"
               value={valueDisplay}
               onChange={(e) => setValueDisplay(e.target.value)}
-              placeholder={valueNumber ? `${valueNumber} ${unit}` : "Auto-generated"}
+              placeholder={
+                valueNumber ? `${valueNumber} ${unit}` : "Auto-generated"
+              }
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
             />
             <p className="text-xs text-gray-500 mt-1">
-              How this value will be displayed (e.g., "10,000 steps")
+              How this value will be displayed (e.g., “10,000 steps”)
             </p>
           </div>
 

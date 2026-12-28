@@ -1,14 +1,52 @@
 @import "tailwindcss";
+@import "./fit.css";
+:root {
+  --ink: #102f2c;
+  --orange: #e65329;
+  --lime: #d0f674;
+  --rule: #d9e1d8;
+}
+body {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+button:enabled,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #eb7245;
+  outline-offset: 3px;
+}
+input,
+textarea,
+select {
+  min-width: 0;
+}
 
 @theme {
-  --color-background: #ffffff;
-  --color-foreground: #171717;
+  --color-blue-600: #15625a;
+  --color-blue-700: #12453e;
+  --color-blue-800: #143f39;
+  --color-blue-900: #112f2c;
+  --color-blue-50: #eff6e9;
+  --color-blue-100: #e2f2d6;
+  --color-gray-900: #102f2c;
+  --color-gray-50: #f5f6f0;
+  --radius-lg: 1rem;
+
+  --color-background: #f6f6ef;
+  --color-foreground: #102f2c;
 }
 
 body {
   color: var(--color-foreground);
   background: var(--color-background);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Manrope Variable", Arial, sans-serif;
 }
 
 @utility text-balance {
