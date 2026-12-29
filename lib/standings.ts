@@ -1,9 +1,9 @@
+import { PERFECT_DAYS } from "./workouts";
 type Player = { userId: string; user: { displayName: string } };
 type Check = {
   userId: string;
   weekId: string;
-  taskTemplate: { points: number };
-};
+} & ({ taskTemplate: { points: number } } | { qualified: boolean });
 export function standings(
   players: Player[],
   checks: Check[],
@@ -15,8 +15,12 @@ export function standings(
       const counts = new Map<string, number>();
       for (const entry of checks) {
         if (entry.userId !== userId) continue;
-        points += entry.taskTemplate.points;
-        counts.set(entry.weekId, (counts.get(entry.weekId) ?? 0) + 1);
+        const prior = counts.get(entry.weekId) ?? 0;
+        if ("qualified" in entry) {
+          if (!entry.qualified || prior >= PERFECT_DAYS) continue;
+          points++;
+        } else points += entry.taskTemplate.points;
+        counts.set(entry.weekId, prior + 1);
       }
       const weeksMet = goal
         ? [...counts.values()].filter((count) => count >= goal).length

@@ -1,3 +1,4 @@
+import { PERFECT_DAYS, weekTotals } from "./workouts";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
@@ -120,6 +121,19 @@ export async function detectPerfectWeeks(
   weekId: string,
   db: Prisma.TransactionClient = prisma,
 ): Promise<string[]> {
+  const season = await db.challenge.findUniqueOrThrow({
+    where: { id: challengeId },
+    select: { workoutMode: true },
+  });
+  if (season.workoutMode) {
+    const days = await db.workoutDay.findMany({
+      where: { weekId, week: { challengeId }, qualified: true },
+      select: { userId: true, qualified: true },
+    });
+    return [...weekTotals(days)]
+      .filter(([, n]) => n >= PERFECT_DAYS)
+      .map(([id]) => id);
+  }
   // Get count of active tasks
   const activeTasks = await db.taskTemplate.findMany({
     where: { challengeId, active: true },

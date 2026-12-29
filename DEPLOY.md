@@ -22,6 +22,12 @@ The production branch is main in chipstar5000/phifit. The [Vercel project](https
 
 Check the function logs for **Weekly rollover** and a zero failure count. A failed season transaction is retried on the next run. Open check-ins use stored start and end times even if a scheduled job is late. The organizer can correct locked weeks from the weekly admin grid. That action automatically reconciles the edited player’s award. **Recalculate Tokens** affects all players in that week and may change historical rankings.
 
+## Workout days
+
+Apply the additive Prisma upgrade in \`prisma/upgrades/workout-days.sql\` once in a transaction before deploying workout support to a 2027-schema database. Existing seasons default to checklist scoring. The PhiFit Winter 2027 rollout enables workout mode on the unstarted January 4 season and deactivates its five unused templates. Leave locked seasons and their existing templates intact.
+
+The workout log stores one record per player, week and Eastern day offset. Only qualified days earn points. Changing a locked workout in the organizer view also reconciles the player’s token. To recover a mistaken edit, select the player, restore the daily totals and save. Keep the activity targets in \`lib/workouts.ts\` stable during play.
+
 ## Database
 
 For the upgrade from the 2026 schema, `prisma/upgrades/2027.sql` adds fields and tables. It was applied once to the existing production database. Do not rerun it. For another 2026 instance, review the schema diff, test the upgrade on an isolated database and apply the SQL once in a transaction over a direct connection. New empty development databases can use Prisma db push.

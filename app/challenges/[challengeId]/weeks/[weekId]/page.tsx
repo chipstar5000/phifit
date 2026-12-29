@@ -2,7 +2,10 @@ import { getSession } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
-import { isOpen } from "@/lib/weeks";
+import { weekDates } from "@/lib/workouts";
+import { publicLog } from "@/lib/workout-data";
+import WorkoutLog from "@/components/workout-log";
+import { isOpen, dateKey, easternDay } from "@/lib/weeks";
 import { Header } from "@/components/shell";
 import WeekView from "@/components/week-view";
 import WeeklyLeaderboard from "@/components/weekly-leaderboard";
@@ -27,14 +30,22 @@ export default async function Week({
   if (!c || !w) notFound();
   const host = c.organizerUserId === s.userId,
     here = "/challenges/" + c.id;
-  const checks = await prisma.completion.findMany({
-    where: { weekId, userId: s.userId },
-    select: {
-      taskTemplateId: true,
-      source: true,
-      editedBy: { select: { displayName: true } },
-    },
-  });
+  const logs = c.workoutMode
+    ? await prisma.workoutDay.findMany({
+        where: { weekId, userId: s.userId },
+        orderBy: { day: "asc" },
+      })
+    : [];
+  const checks = c.workoutMode
+    ? []
+    : await prisma.completion.findMany({
+        where: { weekId, userId: s.userId },
+        select: {
+          taskTemplateId: true,
+          source: true,
+          editedBy: { select: { displayName: true } },
+        },
+      });
   const open = c.status === "ACTIVE" && isOpen(w);
   return (
     <>
@@ -71,19 +82,32 @@ export default async function Week({
           ))}
         </nav>
         <div className="gridfit">
-          <WeekView
-            key={w.id}
-            challengeId={c.id}
-            weekId={w.id}
-            weekIndex={w.weekIndex}
-            goal={c.weeklyGoal}
-            open={open}
-            locked={w.status === "LOCKED"}
-            startDate={w.startDate}
-            endDate={w.endDate}
-            tasks={c.taskTemplates}
-            userCompletions={checks}
-          />
+          {c.workoutMode ? (
+            <WorkoutLog
+              key={weekId}
+              base={"/api" + here + "/weeks/" + weekId}
+              weekIndex={w.weekIndex}
+              dates={weekDates(w.startDate)}
+              today={dateKey(easternDay())}
+              initial={logs.map(publicLog)}
+              open={open}
+              locked={w.status === "LOCKED"}
+            />
+          ) : (
+            <WeekView
+              key={w.id}
+              challengeId={c.id}
+              weekId={w.id}
+              weekIndex={w.weekIndex}
+              goal={c.weeklyGoal}
+              open={open}
+              locked={w.status === "LOCKED"}
+              startDate={w.startDate}
+              endDate={w.endDate}
+              tasks={c.taskTemplates}
+              userCompletions={checks}
+            />
+          )}
           <div className="stack">
             <WeeklyLeaderboard
               challengeId={c.id}

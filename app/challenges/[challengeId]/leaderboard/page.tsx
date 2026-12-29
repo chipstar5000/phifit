@@ -29,6 +29,10 @@ export default async function Board({
           startDate: true,
           endDate: true,
           status: true,
+          workoutDays: {
+            where: { qualified: true },
+            select: { userId: true, weekId: true, qualified: true },
+          },
           completions: {
             select: {
               userId: true,
@@ -44,7 +48,9 @@ export default async function Board({
   const locked = c.weeks.filter((w) => w.status === "LOCKED");
   const scores = standings(
     c.participants,
-    locked.flatMap((w) => w.completions),
+    c.workoutMode
+      ? locked.flatMap((w) => w.workoutDays)
+      : locked.flatMap((w) => w.completions),
     c.weeklyGoal,
   );
   const finished = locked.length === c.numberOfWeeks;
@@ -76,11 +82,13 @@ export default async function Board({
           </p>
           <h1>{finished ? "Final standings" : "Season standings"}</h1>
           <p>
-            {goal
-              ? "Each week with " +
-                goal +
-                " or more tasks counts once. Total points break ties."
-              : "Most total points wins."}{" "}
+            {c.workoutMode
+              ? "Three workout days put a week on target. Five earn a token. Total points break ties, up to five per week."
+              : goal
+                ? "Each week with " +
+                  goal +
+                  " or more tasks counts once. Total points break ties."
+                : "Most total points wins."}{" "}
             Only locked weeks count.
           </p>
           {!!winners.length && (
@@ -124,9 +132,9 @@ export default async function Board({
                 {goal && (
                   <div className="history">
                     {c.weeks.map((w) => {
-                      const n = w.completions.filter(
-                        (check) => check.userId === entry.userId,
-                      ).length;
+                      const n = (
+                        c.workoutMode ? w.workoutDays : w.completions
+                      ).filter((check) => check.userId === entry.userId).length;
                       const status =
                         w.status === "LOCKED"
                           ? n >= goal
@@ -140,7 +148,7 @@ export default async function Board({
                         (w.weekIndex + 1) +
                         " · " +
                         n +
-                        " of " +
+                        (c.workoutMode ? " days · goal " : " of ") +
                         goal +
                         " · " +
                         status;
@@ -162,8 +170,11 @@ export default async function Board({
             ))}
             {goal && (
               <p className="muted">
-                Each box shows one week’s task count. Green means the goal was
-                met. The outlined week is still open.
+                Each box shows{" "}
+                {c.workoutMode
+                  ? "workout days, including days beyond five"
+                  : "one week’s task count"}
+                . Green means the goal was met. The outlined week is still open.
               </p>
             )}
           </section>

@@ -113,10 +113,22 @@ export async function PATCH(
       const data = settings({ ...old, ...b }, old.numberOfWeeks);
       const changeDate =
         b.startDate !== undefined && b.startDate !== dateKey(old.startDate);
-      const weeklyGoal = goal(
-        b.weeklyGoal === undefined ? old.weeklyGoal : b.weeklyGoal,
-        old.taskTemplates.length,
+      requireValue(
+        b.workoutMode === undefined || b.workoutMode === old.workoutMode,
+        "Choose the scoring format when creating a season.",
       );
+      requireValue(
+        !old.workoutMode ||
+          b.weeklyGoal === undefined ||
+          b.weeklyGoal === old.weeklyGoal,
+        "Workout seasons use a three-day goal.",
+      );
+      const weeklyGoal = old.workoutMode
+        ? old.weeklyGoal
+        : goal(
+            b.weeklyGoal === undefined ? old.weeklyGoal : b.weeklyGoal,
+            old.taskTemplates.length,
+          );
       const started = old.weeks[0].startDate <= new Date();
       requireValue(
         !started ||

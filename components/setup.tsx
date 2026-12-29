@@ -50,6 +50,7 @@ export default async function Setup({
     numberOfWeeks: src?.numberOfWeeks ?? 10,
     startDate,
     tasks,
+    workoutMode: src ? src.workoutMode : true,
     weeklyGoal: src ? src.weeklyGoal : 3,
     participants: src?._count.participants ?? 7,
     buyInAmount: Number(src?.buyInAmount ?? 0),
@@ -70,8 +71,8 @@ export default async function Setup({
         <h1>{edit ? "Edit season" : src ? "Run it again" : "New season"}</h1>
         {!edit && src && (
           <p className="notice">
-            Copied rules and tasks only. Choose consistency below to rank weeks
-            on target. Invite players after you save.
+            Copied the season rules. Players and results stay in the original
+            season. Invite players after you save.
           </p>
         )}
         <SeasonForm

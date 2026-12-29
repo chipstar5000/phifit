@@ -28,7 +28,7 @@ export function calendar(
       "BEGIN:VALARM",
       "TRIGGER:PT0S",
       "ACTION:DISPLAY",
-      "DESCRIPTION:Check off your weekly tasks",
+      "DESCRIPTION:Log your progress for the week",
       "END:VALARM",
       "END:VEVENT",
     );

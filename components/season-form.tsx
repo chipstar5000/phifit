@@ -1,4 +1,6 @@
 "use client";
+import WorkoutGuide from "./workout-guide";
+import { rules } from "@/lib/workouts";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
@@ -9,6 +11,7 @@ type Seed = {
   description: string;
   startDate: string;
   numberOfWeeks: number;
+  workoutMode: boolean;
   weeklyGoal: number | null;
   tasks: Task[];
   buyInAmount: number;
@@ -152,6 +155,25 @@ export default function SeasonForm({
       </section>
       {!id && (
         <section className="panel stack tight">
+          <h2>What counts?</h2>
+          <label>
+            Weekly format
+            <select
+              value={form.workoutMode ? "days" : "tasks"}
+              onChange={(e) =>
+                update({ workoutMode: e.target.value === "days" })
+              }
+            >
+              <option value="days">
+                Workout days · repeat or mix activities
+              </option>
+              <option value="tasks">Checklist · custom weekly tasks</option>
+            </select>
+          </label>
+        </section>
+      )}
+      {!id && !form.workoutMode && (
+        <section className="panel stack tight">
           <h2>Weekly tasks</h2>
           <p className="muted">
             Repeat the same list each week. Edit these examples to fit your
@@ -227,47 +249,67 @@ export default function SeasonForm({
       )}
       <section className="panel stack">
         <h2>How to win</h2>
-        <label>
-          Season scoring
-          <select
-            value={weeklyGoal ? "goal" : "points"}
-            disabled={started || !tasks.length}
-            onChange={(e) =>
-              update({
-                weeklyGoal:
-                  e.target.value === "points"
-                    ? null
-                    : Math.min(3, tasks.length),
-              })
-            }
-          >
-            <option value="goal">Consistency · most weeks on target</option>
-            <option value="points">Classic · most points</option>
-          </select>
-        </label>
-        {weeklyGoal && (
-          <label>
-            Weekly target
-            <select
-              value={weeklyGoal}
-              disabled={started}
-              onChange={(e) => update({ weeklyGoal: Number(e.target.value) })}
-            >
-              {tasks.map((_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1} of {tasks.length} tasks
-                </option>
-              ))}
-            </select>
-          </label>
+        {form.workoutMode ? (
+          <>
+            <p>
+              {rules} One point per qualifying day, up to five points per week.
+            </p>
+            <p className="muted">
+              Most weeks on target wins. Total points break ties. Weekly prizes
+              go to the highest score that week.
+            </p>
+            <details>
+              <summary>Activity guide</summary>
+              <WorkoutGuide />
+            </details>
+          </>
+        ) : (
+          <>
+            <label>
+              Season scoring
+              <select
+                value={weeklyGoal ? "goal" : "points"}
+                disabled={started || !tasks.length}
+                onChange={(e) =>
+                  update({
+                    weeklyGoal:
+                      e.target.value === "points"
+                        ? null
+                        : Math.min(3, tasks.length),
+                  })
+                }
+              >
+                <option value="goal">Consistency · most weeks on target</option>
+                <option value="points">Classic · most points</option>
+              </select>
+            </label>
+            {weeklyGoal && (
+              <label>
+                Weekly target
+                <select
+                  value={weeklyGoal}
+                  disabled={started}
+                  onChange={(e) =>
+                    update({ weeklyGoal: Number(e.target.value) })
+                  }
+                >
+                  {tasks.map((_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} of {tasks.length} tasks
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <p className="muted">
+              {weeklyGoal
+                ? "Each week you hit the target counts once. Total points break ties. Missing a week never costs you earlier wins."
+                : "Every completed task adds its points to your total."}{" "}
+              Weekly prizes go to the highest point total. Finish every task to
+              earn a token.
+            </p>
+          </>
         )}
-        <p className="muted">
-          {weeklyGoal
-            ? "Each week you hit the target counts once. Total points break ties. Missing a week never costs you earlier wins."
-            : "Every completed task adds its points to your total."}{" "}
-          Weekly prizes go to the highest point total. Finish every task to earn
-          a token.
-        </p>
         <label>
           <input
             type="checkbox"

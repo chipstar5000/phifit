@@ -17,8 +17,8 @@ export default async function Home() {
             <em>weekly</em> thing.
           </h1>
           <p className="intro">
-            Pick a few habits with your friends. Check them off as you go and
-            see how many weeks you can hit your goal together.
+            Mix it up or stick with your favorite workout. Three days hit the
+            goal. Five make a perfect week.
           </p>
           <div className="line">
             <Link className="btn" href="/register">

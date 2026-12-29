@@ -1,3 +1,4 @@
+import { weekTotals, workoutPoints, PERFECT_DAYS } from "@/lib/workouts";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
@@ -80,6 +81,8 @@ export async function GET(
           endDate: true,
           status: true,
           lockedAt: true,
+          workoutDays: true,
+          challenge: { select: { workoutMode: true } },
         },
       }),
     ]);
@@ -116,9 +119,13 @@ export async function GET(
       },
     );
 
-    const perfectWeekCount = Array.from(completionsByUser.values()).filter(
-      (taskSet) => taskSet.size === tasks.length,
-    ).length;
+    const daily = weekTotals(week.workoutDays);
+    for (const [id, n] of daily) pointsByUser.set(id, workoutPoints(n));
+    const perfectWeekCount = week.challenge.workoutMode
+      ? [...daily.values()].filter((n) => n >= PERFECT_DAYS).length
+      : Array.from(completionsByUser.values()).filter(
+          (taskSet) => taskSet.size === tasks.length,
+        ).length;
 
     return NextResponse.json({
       week,
@@ -126,7 +133,9 @@ export async function GET(
       tasks,
       completions,
       stats: {
-        totalCompletions: completions.length,
+        totalCompletions: week.challenge.workoutMode
+          ? week.workoutDays.filter((d) => d.qualified).length
+          : completions.length,
         perfectWeeks: perfectWeekCount,
         averagePoints:
           participants.length > 0

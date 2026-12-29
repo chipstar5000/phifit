@@ -15,6 +15,7 @@ async function scores(challengeId: string, weekId?: string) {
     where: { id: challengeId },
     select: {
       weeklyGoal: true,
+      workoutMode: true,
       participants: {
         select: { userId: true, user: { select: { displayName: true } } },
       },
@@ -28,7 +29,19 @@ async function scores(challengeId: string, weekId?: string) {
       },
     },
   });
-  return standings(c.participants, c.completions, weekId ? null : c.weeklyGoal);
+  const entries = c.workoutMode
+    ? await prisma.workoutDay.findMany({
+        where: {
+          week: {
+            challengeId,
+            ...(weekId ? { id: weekId } : { status: "LOCKED" }),
+          },
+          qualified: true,
+        },
+        select: { weekId: true, userId: true, qualified: true },
+      })
+    : c.completions;
+  return standings(c.participants, entries, weekId ? null : c.weeklyGoal);
 }
 export function getWeeklyLeaderboard(challengeId: string, weekId: string) {
   return scores(challengeId, weekId);

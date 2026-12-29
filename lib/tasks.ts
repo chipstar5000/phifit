@@ -25,6 +25,11 @@ export async function changeTask(
         "Organizer only.",
         403,
       );
+      requireValue(
+        !c.workoutMode,
+        "Workout days use the activity guide instead of tasks.",
+        409,
+      );
       const old = c.taskTemplates.find((t) => t.id === taskId);
       requireValue(!taskId || old, "Task not found.", 404);
       const [fields] = taskList([{ ...old, ...input }]);

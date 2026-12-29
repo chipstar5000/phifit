@@ -28,6 +28,10 @@ export default async function Dashboard() {
             endDate: true,
             weekIndex: true,
             status: true,
+            workoutDays: {
+              where: { userId, qualified: true },
+              select: { day: true },
+            },
             completions: { where: { userId }, select: { id: true } },
           },
         },
@@ -61,9 +65,13 @@ export default async function Dashboard() {
         </div>
         {active.map((c) => {
           const here = "/challenges/" + c.id;
-          const current = c.weeks.find((w) => isOpen(w, now));
+          const weeks = c.weeks.map((w) => ({
+            ...w,
+            completions: c.workoutMode ? w.workoutDays : w.completions,
+          }));
+          const current = weeks.find((w) => isOpen(w, now));
           const goal = c.weeklyGoal ?? c._count.taskTemplates;
-          const { cells, streak, hits } = track(c.weeks, goal, now);
+          const { cells, streak, hits } = track(weeks, goal, now);
           return (
             <section key={c.id} className="banner stack">
               <Lanes />
@@ -75,18 +83,33 @@ export default async function Dashboard() {
                 {c._count.participants === 1 ? "player" : "players"}
               </p>
               <h2>{c.name}</h2>
+              {c.workoutMode && !current && (
+                <p>3 workout days hit the goal · 5 earn a perfect week</p>
+              )}
               {current && (
                 <>
                   <div className="score">
                     {current.completions.length}
                     <small>
                       {" "}
-                      / {goal}{" "}
-                      {c.weeklyGoal
-                        ? current.completions.length >= goal
-                          ? "goal met"
-                          : "to hit goal"
-                        : "tasks"}
+                      {c.workoutMode ? (
+                        current.completions.length >= 5 ? (
+                          "days · perfect week"
+                        ) : current.completions.length >= 3 ? (
+                          "days · goal met"
+                        ) : (
+                          "/ 3 days to goal"
+                        )
+                      ) : (
+                        <>
+                          / {goal}{" "}
+                          {c.weeklyGoal
+                            ? current.completions.length >= goal
+                              ? "goal met"
+                              : "to hit goal"
+                            : "tasks"}
+                        </>
+                      )}
                     </small>
                   </div>
                   <div>
@@ -112,7 +135,11 @@ export default async function Dashboard() {
                   className="btn bright"
                   href={here + (current ? "/week" : "")}
                 >
-                  {current ? "Check in" : "Season details"}{" "}
+                  {current
+                    ? c.workoutMode
+                      ? "Log workout"
+                      : "Check in"
+                    : "Season details"}{" "}
                   <ArrowRight size={19} />
                 </Link>
                 {current && (

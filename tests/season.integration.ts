@@ -290,3 +290,101 @@ test("Roster, check-ins, award corrections, stakes and rollover survive retries"
   assert.equal(board.winners[0].prizeAmount, 100);
   assert.equal(board.leaderboard[0].weeksMet, 2);
 });
+
+test("Daily workouts count repeat dates once, allow mixes and correct capped awards", async () => {
+  const host = client(),
+    player = client();
+  await host("auth/login", { email, pin });
+  await player("auth/login", { email: guest, pin });
+  const hostId = (await host("auth/me")).user.id;
+  const start = addDays(easternDay(), -6);
+  const plan = {
+    name: "Record workouts",
+    workoutMode: true,
+    startDate: dateKey(start),
+    numberOfWeeks: 2,
+    weeklyGoal: 1,
+    tasks: [{ name: "Ignore me" }],
+  };
+  const { challenge } = await host("challenges", plan, 201);
+  const path = "challenges/" + challenge.id;
+  const { challenge: c } = await host(path);
+  assert.equal(c.weeklyGoal, 3);
+  assert.equal(c.taskTemplates.length, 0);
+  const w = path + "/weeks/" + c.weeks[0].id;
+  const send = w + "/completions",
+    edit = w + "/admin/completions";
+  const entry = (
+    day: number,
+    amounts: object,
+    revision: string | null = null,
+  ) => ({ day, date: dateKey(addDays(start, day)), amounts, revision });
+  await player(send, entry(0, { run: 2 }), 403);
+  await player(path + "/join", await host(path + "/invite", {}));
+  await player(edit, { ...entry(0, { run: 2 }), userId: hostId }, 403);
+  await host(path + "/tasks", { name: "Bypass" }, 409);
+  await host(path, { weeklyGoal: 1 }, 400, "PATCH");
+  await host(send, { taskTemplateId: "old", completed: true }, 400);
+  await host(send, entry(7, { run: 2 }), 400);
+  await host(send, entry(1, { run: -2 }), 400);
+  await host(send, { ...entry(1, { run: 2 }), date: dateKey(start) }, 400);
+  await host(
+    path + "/weeks/" + c.weeks[1].id + "/completions",
+    entry(0, { run: 2 }),
+    409,
+  );
+  const first = await host(send, entry(0, { run: 1 }));
+  assert.equal(first.log.qualified, false);
+  await host(send, entry(0, { run: 1, push: 50 }), 409);
+  const updated = await host(
+    send,
+    entry(0, { run: 1, push: 50 }, first.log.revision),
+  );
+  assert.equal(updated.log.qualified, true);
+  await host(send, entry(0, { lift: 40 }, first.log.revision), 409);
+  assert.equal((await host(w)).pointsByUser[hostId], 1);
+  const rows = [updated.log];
+  for (let i = 1; i <= 6; i++) {
+    const { log } = await host(send, entry(i, { run: 2 }));
+    rows.push(log);
+    const overview = await host(w + "/admin/overview");
+    assert.equal(overview.stats.perfectWeeks, i >= 4 ? 1 : 0);
+    assert.equal(overview.stats.averagePoints, Math.min(5, i + 1) / 2);
+  }
+  const other = await player(w);
+  assert.equal(other.pointsByUser[hostId], 5);
+  assert.equal(other.week.workoutDays[0].amounts, undefined);
+  for (let i = 0; i < 3; i++) await player(send, entry(i, { bike: 5 }));
+  await host(w + "/admin/lock", { action: "lock" });
+  await host(send, entry(1, { run: 2 }, rows[1].revision), 409);
+  assert.equal((await host(path + "/tokens/balance")).balance, 1);
+  assert.equal((await player(path + "/tokens/balance")).balance, 0);
+  assert.deepEqual(
+    (await host(path + "/leaderboard")).leaderboard.map(
+      (p: { weeksMet: number; points: number }) => [p.weeksMet, p.points],
+    ),
+    [
+      [1, 5],
+      [1, 3],
+    ],
+  );
+  for (let i = 6; i >= 4; i--) {
+    await host(edit, { ...entry(i, {}, rows[i].revision), userId: hostId });
+    assert.equal(
+      (await host(path + "/tokens/balance")).balance,
+      i >= 5 ? 1 : 0,
+    );
+  }
+  await host(edit, { ...entry(4, { squat: 100, sit: 50 }), userId: hostId });
+  await host(w + "/admin/recalculate-tokens", {});
+  assert.equal((await host(path + "/tokens/balance")).balance, 1);
+  const active = (
+    await host("challenges", { ...plan, startDate: dateKey(easternDay()) }, 201)
+  ).challenge;
+  const current = (await host("challenges/" + active.id)).challenge.weeks[0];
+  await host(
+    "challenges/" + active.id + "/weeks/" + current.id + "/completions",
+    { ...entry(1, { run: 2 }), date: dateKey(addDays(easternDay(), 1)) },
+    400,
+  );
+});

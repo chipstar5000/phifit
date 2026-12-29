@@ -1,3 +1,4 @@
+import { saveWorkout } from "./workout-data";
 import { getSession } from "./auth";
 import { failure, requireValue } from "./http";
 import { withSeason } from "./prisma";
@@ -19,7 +20,13 @@ export function weekAction(action: Action) {
         const week = await tx.week.findFirst({
           where: { id: weekId, challengeId },
           include: {
-            challenge: { select: { organizerUserId: true, status: true } },
+            challenge: {
+              select: {
+                organizerUserId: true,
+                status: true,
+                workoutMode: true,
+              },
+            },
           },
         });
         requireValue(week, "Week not found.", 404);
@@ -63,49 +70,62 @@ export function weekAction(action: Action) {
           409,
         );
         const userId = admin ? body.userId : session.userId;
-        const { taskTemplateId, completed } = body;
-        requireValue(
-          typeof completed === "boolean" &&
-            typeof userId === "string" &&
-            typeof taskTemplateId === "string",
-          "Invalid completion.",
-        );
+        requireValue(typeof userId === "string", "Choose a player.");
         requireValue(
           await tx.participant.findFirst({ where: { challengeId, userId } }),
           "Not a participant.",
           403,
         );
-        requireValue(
-          await tx.taskTemplate.findFirst({
-            where: { id: taskTemplateId, challengeId, active: true },
-          }),
-          "Task not found.",
-          404,
-        );
-        const fields = { challengeId, userId, weekId, taskTemplateId };
-        let completion;
-        if (completed) {
-          const edit = admin
-            ? {
-                source: "ORGANIZER_EDIT" as const,
-                editedByUserId: session.userId,
-                editedAt: now,
-                note: body.note || null,
-              }
-            : {};
-          completion = await tx.completion.upsert({
-            where: {
-              weekId_taskTemplateId_userId: { userId, weekId, taskTemplateId },
-            },
-            create: { ...fields, ...edit },
-            update: edit,
-            include: {
-              editedBy: { select: { displayName: true } },
-              user: { select: { id: true, displayName: true } },
-              taskTemplate: { select: { id: true, name: true, points: true } },
-            },
-          });
-        } else await tx.completion.deleteMany({ where: fields });
+        let result;
+        if (week.challenge.workoutMode) {
+          const log = await saveWorkout(tx, week, userId, body, admin, now);
+          result = { success: true, log };
+        } else {
+          const { taskTemplateId, completed } = body;
+          requireValue(
+            typeof completed === "boolean" &&
+              typeof taskTemplateId === "string",
+            "Invalid completion.",
+          );
+          requireValue(
+            await tx.taskTemplate.findFirst({
+              where: { id: taskTemplateId, challengeId, active: true },
+            }),
+            "Task not found.",
+            404,
+          );
+          const fields = { challengeId, userId, weekId, taskTemplateId };
+          let completion;
+          if (completed) {
+            const edit = admin
+              ? {
+                  source: "ORGANIZER_EDIT" as const,
+                  editedByUserId: session.userId,
+                  editedAt: now,
+                  note: body.note || null,
+                }
+              : {};
+            completion = await tx.completion.upsert({
+              where: {
+                weekId_taskTemplateId_userId: {
+                  userId,
+                  weekId,
+                  taskTemplateId,
+                },
+              },
+              create: { ...fields, ...edit },
+              update: edit,
+              include: {
+                editedBy: { select: { displayName: true } },
+                user: { select: { id: true, displayName: true } },
+                taskTemplate: {
+                  select: { id: true, name: true, points: true },
+                },
+              },
+            });
+          } else await tx.completion.deleteMany({ where: fields });
+          result = { success: true, completed, completion };
+        }
         if (week.status === "LOCKED")
           await reconcile(tx, challengeId, weekId, userId);
         else if (week.status === "UPCOMING")
@@ -113,7 +133,7 @@ export function weekAction(action: Action) {
             where: { id: weekId },
             data: { status: "OPEN" },
           });
-        return { success: true, completed, completion };
+        return result;
       });
       return Response.json(result);
     } catch (e) {

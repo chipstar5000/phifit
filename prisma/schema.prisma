@@ -18,6 +18,7 @@ model User {
   createdAt      DateTime        @default(now())
   lastLoginAt    DateTime?
 
+  workoutDays              WorkoutDay[]
   participants             Participant[]
   organizedChallenges      Challenge[]
   completions              Completion[]
@@ -37,6 +38,7 @@ model Challenge {
   startDate     DateTime
   numberOfWeeks Int
   weeklyGoal    Int?
+  workoutMode   Boolean         @default(false)
   invite        Invite?
   status        ChallengeStatus @default(ACTIVE)
 
@@ -119,6 +121,7 @@ model Week {
   completions    Completion[]
   tokenLedger    TokenLedger[]
   sideChallenges SideChallenge[]
+  workoutDays    WorkoutDay[]
 
   @@unique([challengeId, weekIndex])
   @@index([challengeId])
@@ -129,6 +132,23 @@ enum WeekStatus {
   UPCOMING
   OPEN
   LOCKED
+}
+
+// day is the calendar offset (0–6) from the start of this Eastern week.
+model WorkoutDay {
+  weekId        String
+  week          Week     @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  day           Int
+  amounts       Json
+  qualified     Boolean
+  revision      String
+  organizerEdit Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+
+  @@id([weekId, userId, day])
+  @@index([userId])
 }
 
 model Completion {

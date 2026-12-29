@@ -1,3 +1,5 @@
+import WorkoutGuide from "@/components/workout-guide";
+import { rules } from "@/lib/workouts";
 import { getSession } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -83,17 +85,20 @@ export default async function Season({
           <h1>{c.name}</h1>
           {c.description && <p>{c.description}</p>}
           <p>
-            {c.weeklyGoal
-              ? "Hit " +
-                c.weeklyGoal +
-                " tasks in as many weeks as possible. Points break ties."
-              : "Highest total points wins."}{" "}
-            Perfect weeks earn one token.
+            {c.workoutMode
+              ? rules +
+                " Most weeks on target wins. Total workout points break ties."
+              : c.weeklyGoal
+                ? "Hit " +
+                  c.weeklyGoal +
+                  " tasks in as many weeks as possible. Points break ties."
+                : "Highest total points wins."}{" "}
+            {!c.workoutMode && "Perfect weeks earn one token."}
           </p>
           <div className="line">
             {current && (
               <Link className="btn bright" href={here + "/week"}>
-                Check in
+                {c.workoutMode ? "Log workout" : "Check in"}
               </Link>
             )}
             <Link className="textlink" href={here + "/leaderboard"}>
@@ -122,25 +127,29 @@ export default async function Season({
         <div className="gridfit">
           <div className="stack">
             <section className="panel">
-              <TaskManager
-                isOrganizer={
-                  host &&
-                  !ended &&
-                  !c._count.completions &&
-                  !c.weeks.some((w) => w.status === "LOCKED")
-                }
-                initialTasks={c.taskTemplates.map(
-                  ({ name, description, points, active, id, order }) => ({
-                    name,
-                    description,
-                    points,
-                    active,
-                    id,
-                    order,
-                  }),
-                )}
-                challengeId={id}
-              />
+              {c.workoutMode ? (
+                <WorkoutGuide />
+              ) : (
+                <TaskManager
+                  isOrganizer={
+                    host &&
+                    !ended &&
+                    !c._count.completions &&
+                    !c.weeks.some((w) => w.status === "LOCKED")
+                  }
+                  initialTasks={c.taskTemplates.map(
+                    ({ name, description, points, active, id, order }) => ({
+                      name,
+                      description,
+                      points,
+                      active,
+                      id,
+                      order,
+                    }),
+                  )}
+                  challengeId={id}
+                />
+              )}
             </section>
             {pool > 0 && (
               <section className="panel stack tight">
@@ -180,7 +189,9 @@ export default async function Season({
             <p className="muted">
               {c.weeks[0].startDate.getUTCHours() === 0
                 ? "Original UTC schedule"
-                : "Complete tasks before midnight Eastern on the final day."}
+                : c.workoutMode
+                  ? "Log workouts by 11:59 pm Eastern on the last day. Each day counts once, up to five points per week."
+                  : "Complete tasks before midnight Eastern on the final day."}
             </p>
             {c.weeks.map((w) => {
               const url = here + "/weeks/" + w.id;

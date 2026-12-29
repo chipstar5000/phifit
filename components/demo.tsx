@@ -1,19 +1,12 @@
 "use client";
-import {
-  Check,
-  Bike,
-  Dumbbell,
-  Footprints,
-  StretchHorizontal,
-  Waves,
-} from "lucide-react";
+import { Check, Bike, Dumbbell, Footprints, Waves } from "lucide-react";
 import { useState } from "react";
 const preview = [
-  ["Run 2 miles", Footprints],
-  ["Lift twice", Dumbbell],
-  ["Bike 10 miles", Bike],
-  ["Take a recovery walk", Waves],
-  ["Stretch after training", StretchHorizontal],
+  ["Mon · Run 2 miles", Footprints],
+  ["Tue · Lift 40 min", Dumbbell],
+  ["Thu · Bike 5 miles", Bike],
+  ["Sat · Swim 1,000 yd", Waves],
+  ["Sun · Run 2 miles", Footprints],
 ] as const;
 export default function Demo() {
   const [done, setDone] = useState([true, true, false, false, false]);
@@ -36,11 +29,13 @@ export default function Demo() {
           style={{
             background:
               "conic-gradient(var(--orange) " +
-              Math.min(100, (count * 100) / 3) +
+              Math.min(100, (count * 100) / (count > 3 ? 5 : 3)) +
               "%, #edece5 0)",
           }}
         >
-          <b aria-live="polite">{count} / 3</b>
+          <b aria-live="polite">
+            {count} / {count > 3 ? 5 : 3}
+          </b>
         </div>
       </div>
       {preview.map(([name, Icon], i) => (

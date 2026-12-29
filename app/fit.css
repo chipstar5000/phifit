@@ -588,3 +588,159 @@ summary + .panel {
 .frame .gridfit h2 {
   font-size: clamp(20px, 2vw, 25px);
 }
+
+/* Workout week */
+.workout fieldset {
+  min-width: 0;
+}
+.weekpoints,
+.quickwork button,
+.daystrip button,
+.daystrip i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.weekpoints {
+  gap: 6px;
+  color: #14635b;
+  font-weight: 800;
+  font-size: 15px;
+}
+.daymeter,
+.quickwork,
+.daystrip,
+.logrow {
+  display: grid;
+  gap: 8px;
+}
+.daymeter {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.daymeter span {
+  display: block;
+  height: 9px;
+  border-radius: 6px;
+  background: #e5eae4;
+}
+.daymeter span.earned {
+  background: #14635b;
+}
+.daymeter span.earned:nth-child(n + 4) {
+  background: var(--orange);
+}
+.daystrip {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(3px, 0.5vw, 8px);
+}
+.daystrip button {
+  background: #f6f7f3;
+  border: 1px solid transparent;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 10px 0 7px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.daystrip span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.daystrip b {
+  font-size: 18px;
+}
+.daystrip i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.daystrip button.done {
+  background: #e5f3da;
+}
+.daystrip button.done i {
+  background: var(--lime);
+  color: var(--ink);
+}
+.daystrip button.partial i {
+  border: 3px solid #ee8856;
+}
+.daystrip [aria-current="date"] {
+  border-color: #14635b;
+}
+.daystrip button[aria-pressed="true"]:enabled {
+  background: var(--ink);
+  color: white;
+}
+.daystrip button:disabled {
+  opacity: 0.52;
+}
+.daystrip button:enabled:hover,
+.quickwork button:hover {
+  border-color: var(--ink);
+}
+.quickwork {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.quickwork button {
+  gap: 10px;
+  padding: 13px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: left;
+  justify-content: flex-start;
+}
+.quickwork svg {
+  color: #14635b;
+}
+.quickwork small,
+.logrow small {
+  margin-top: 0;
+  font-size: 13px;
+}
+.logrow {
+  grid-template-columns: minmax(0, 1fr) minmax(76px, 26%) 39px;
+  align-items: center;
+}
+.logrow button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+.workout.stack .logrow input[type="number"] {
+  margin-top: 0;
+}
+.pickactivity {
+  position: relative;
+}
+.pickactivity svg {
+  position: absolute;
+  left: 14px;
+  top: 15px;
+  pointer-events: none;
+}
+.stack .pickactivity select {
+  margin-top: 0;
+  padding-left: 38px;
+  font-size: 16px;
+}
+.guide dl .row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 15px;
+}
+.guide dd {
+  font-weight: 800;
+}
+.guide summary {
+  padding: 6px 0;
+}
+.workout details > summary {
+  padding: 0;
+}
+.workout details[open] > .guide {
+  margin-top: 14px;
+}

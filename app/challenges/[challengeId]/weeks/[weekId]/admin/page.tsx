@@ -1,5 +1,8 @@
 import { Header } from "@/components/shell";
-import { weekLabel } from "@/lib/weeks";
+import WorkoutLog from "@/components/workout-log";
+import { weekTotals, workoutPoints, weekDates } from "@/lib/workouts";
+import { publicLog } from "@/lib/workout-data";
+import { weekLabel, dateKey, easternDay } from "@/lib/weeks";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +13,9 @@ import { detectPerfectWeeks } from "@/lib/tokens";
 
 export default async function WeekAdminPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<{ player?: string }>;
   params: Promise<{ challengeId: string; weekId: string }>;
 }) {
   const session = await getSession();
@@ -27,6 +32,7 @@ export default async function WeekAdminPage({
       id: true,
       name: true,
       organizerUserId: true,
+      workoutMode: true,
     },
   });
 
@@ -122,6 +128,7 @@ export default async function WeekAdminPage({
         endDate: true,
         status: true,
         lockedAt: true,
+        workoutDays: { orderBy: { day: "asc" } },
       },
     }),
   ]);
@@ -153,18 +160,10 @@ export default async function WeekAdminPage({
     },
   );
 
-  const completionsByUser = new Map<string, Set<string>>();
-  completions.forEach((c: { userId: string; taskTemplateId: string }) => {
-    if (!completionsByUser.has(c.userId)) {
-      completionsByUser.set(c.userId, new Set());
-    }
-    completionsByUser.get(c.userId)!.add(c.taskTemplateId);
-  });
-
-  const perfectWeekCount = Array.from(completionsByUser.values()).filter(
-    (taskSet) => taskSet.size === tasks.length,
-  ).length;
-
+  const daily = weekTotals(week.workoutDays);
+  for (const [id, n] of daily) pointsByUser.set(id, workoutPoints(n));
+  const player = (await searchParams).player;
+  const selected = participants.find((p) => p.userId === player);
   const averagePoints =
     participants.length > 0
       ? Array.from(pointsByUser.values()).reduce((a, b) => a + b, 0) /
@@ -173,6 +172,7 @@ export default async function WeekAdminPage({
 
   // Detect perfect weeks
   const perfectWeekUserIds = await detectPerfectWeeks(challengeId, weekId);
+  const perfectWeekCount = perfectWeekUserIds.length;
   const awards =
     week.status === "LOCKED"
       ? await prisma.tokenLedger.findMany({
@@ -249,7 +249,9 @@ export default async function WeekAdminPage({
             <div>
               <p className="text-sm text-gray-600">Check-ins</p>
               <p className="text-3xl font-bold text-gray-900">
-                {completions.length}
+                {challenge.workoutMode
+                  ? week.workoutDays.filter((d) => d.qualified).length
+                  : completions.length}
               </p>
             </div>
             <div>
@@ -326,23 +328,65 @@ export default async function WeekAdminPage({
           )}
         </div>
 
-        {/* Admin Grid */}
-        <div className="bg-white shadow rounded-lg p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
-            Completion Grid
-          </h2>
-          {week.startDate > new Date() ? (
-            <p>Check-ins open on the first day of the week.</p>
-          ) : (
-            <WeekAdminGrid
-              challengeId={challengeId}
-              weekId={weekId}
-              participants={participants}
-              tasks={tasks}
-              completions={completions}
-            />
-          )}
-        </div>
+        {challenge.workoutMode ? (
+          <div className="gridfit">
+            <section className="panel stack">
+              <h2>Workout days</h2>
+              <p className="muted">
+                Choose a player to review or correct a day.
+              </p>
+              {participants.map((p) => (
+                <Link
+                  key={p.userId}
+                  className="seasonRow"
+                  aria-current={selected === p ? "page" : undefined}
+                  href={"?player=" + p.userId + "#review"}
+                >
+                  <span className="textlink">{p.user.displayName}</span>
+                  <span className="pill">
+                    {daily.get(p.userId) ?? 0} days ·{" "}
+                    {pointsByUser.get(p.userId) ?? 0} pts
+                  </span>
+                </Link>
+              ))}
+            </section>
+            {selected && (
+              <div id="review" className="stack tight">
+                <p className="tag">Reviewing {selected.user.displayName}</p>
+                <WorkoutLog
+                  key={weekId + selected.userId}
+                  organizerFor={selected.userId}
+                  base={"/api/challenges/" + challengeId + "/weeks/" + weekId}
+                  weekIndex={week.weekIndex}
+                  dates={weekDates(week.startDate)}
+                  today={dateKey(easternDay())}
+                  initial={week.workoutDays
+                    .filter((d) => d.userId === selected.userId)
+                    .map(publicLog)}
+                  open={week.status === "OPEN"}
+                  locked={week.status === "LOCKED"}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="bg-white shadow rounded-lg p-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-4">
+              Completion Grid
+            </h2>
+            {week.startDate > new Date() ? (
+              <p>Check-ins open on the first day of the week.</p>
+            ) : (
+              <WeekAdminGrid
+                challengeId={challengeId}
+                weekId={weekId}
+                participants={participants}
+                tasks={tasks}
+                completions={completions}
+              />
+            )}
+          </div>
+        )}
 
         {/* Info Banner */}
         {week.status === "LOCKED" && (

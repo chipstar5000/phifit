@@ -1,3 +1,4 @@
+import { GOAL_DAYS } from "@/lib/workouts";
 import { requireValue, failure } from "@/lib/http";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -76,13 +77,15 @@ export async function POST(request: NextRequest) {
     requireValue(session, "Sign in first.", 401);
     const b = await request.json();
     const { weeks, startDate } = schedule(b.startDate, b.numberOfWeeks);
-    const tasks = taskList(b.tasks ?? []);
+    const workoutMode = b.workoutMode === true;
+    const tasks = workoutMode ? [] : taskList(b.tasks ?? []);
     const challenge = await prisma.challenge.create({
       data: {
         ...settings(b, weeks.length),
         numberOfWeeks: weeks.length,
         startDate,
-        weeklyGoal: goal(b.weeklyGoal, tasks.length),
+        workoutMode,
+        weeklyGoal: workoutMode ? GOAL_DAYS : goal(b.weeklyGoal, tasks.length),
         organizerUserId: session.userId,
         participants: { create: { userId: session.userId, buyInPaid: true } },
         weeks: { create: weeks },
