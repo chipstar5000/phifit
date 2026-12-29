@@ -354,7 +354,11 @@ test("Daily workouts count repeat dates once, allow mixes and correct capped awa
   const other = await player(w);
   assert.equal(other.pointsByUser[hostId], 5);
   assert.equal(other.week.workoutDays[0].amounts, undefined);
-  for (let i = 0; i < 3; i++) await player(send, entry(i, { bike: 5 }));
+  await player(send, entry(0, { bike: 7 }));
+  await player(send, entry(1, { walk: 4 }));
+  const nine = await player(send, entry(2, { golf: 9 }));
+  assert.equal(nine.log.qualified, false);
+  await player(send, entry(2, { golf: 9, push: 25 }, nine.log.revision));
   await host(w + "/admin/lock", { action: "lock" });
   await host(send, entry(1, { run: 2 }, rows[1].revision), 409);
   assert.equal((await host(path + "/tokens/balance")).balance, 1);

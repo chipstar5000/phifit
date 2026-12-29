@@ -13,8 +13,8 @@ import { generateWeeks } from "../lib/weeks";
 
 test("All activity targets count, and mixed days use the actual fraction", () => {
   assert.equal(suggestedAmount(byId.get("push")!, { run: 1 }), 50);
-  assert.equal(suggestedAmount(byId.get("golf")!, { run: 1 }), 5);
-  assert.equal(suggestedAmount(byId.get("bike")!, { push: 25, run: 0.5 }), 2.5);
+  assert.equal(suggestedAmount(byId.get("golf")!, { run: 1 }), 6);
+  assert.equal(suggestedAmount(byId.get("bike")!, { push: 25, run: 0.5 }), 3.5);
   for (const a of activities)
     assert.equal(progress(readAmounts({ [a.id]: a.target })).qualified, true);
   assert.equal(new Set(activities.map((a) => a.id)).size, activities.length);
@@ -22,7 +22,7 @@ test("All activity targets count, and mixed days use the actual fraction", () =>
     percent: 100,
     qualified: true,
   });
-  assert.deepEqual(progress({ run: 1, bike: 2.5 }), {
+  assert.deepEqual(progress({ run: 1, bike: 3.5 }), {
     percent: 100,
     qualified: true,
   });
@@ -41,6 +41,22 @@ test("All activity targets count, and mixed days use the actual fraction", () =>
     { run: 0 },
   ])
     assert.throws(() => readAmounts(bad));
+});
+test("Cycling, brisk walking and walking golf earn partial or full credit", () => {
+  for (const [id, oldTarget, target, step] of [
+    ["bike", 5, 7, 0.01],
+    ["walk", 3, 4, 0.01],
+    ["golf", 9, 12, 1],
+  ] as const) {
+    assert.equal(progress({ [id]: oldTarget }).qualified, false);
+    assert.equal(progress({ [id]: target - step }).qualified, false);
+    assert.equal(progress({ [id]: target }).qualified, true);
+  }
+  assert.deepEqual(progress({ golf: 9 }), { percent: 75, qualified: false });
+  assert.equal(suggestedAmount(byId.get("push")!, { golf: 9 }), 25);
+  assert.equal(progress({ golf: 9, push: 25 }).qualified, true);
+  assert.equal(progress({ bike: 3.5, walk: 2 }).qualified, true);
+  assert.equal(progress({ golf: 18 }).percent, 100);
 });
 test("Calendar slots use New York dates through daylight saving", () => {
   const week = generateWeeks(new Date("2027-03-08"), 2);

@@ -1,12 +1,14 @@
 "use client";
 import { Check, Bike, Dumbbell, Footprints, Waves } from "lucide-react";
 import { useState } from "react";
+import { byId } from "@/lib/workouts";
+
 const preview = [
-  ["Mon · Run 2 miles", Footprints],
-  ["Tue · Lift 40 min", Dumbbell],
-  ["Thu · Bike 5 miles", Bike],
-  ["Sat · Swim 1,000 yd", Waves],
-  ["Sun · Run 2 miles", Footprints],
+  ["Mon · Run", "run", "miles", Footprints],
+  ["Tue · Lift", "lift", "min", Dumbbell],
+  ["Thu · Bike", "bike", "miles", Bike],
+  ["Sat · Swim", "swim", "yd", Waves],
+  ["Sun · Run", "run", "miles", Footprints],
 ] as const;
 export default function Demo() {
   const [done, setDone] = useState([true, true, false, false, false]);
@@ -38,7 +40,7 @@ export default function Demo() {
           </b>
         </div>
       </div>
-      {preview.map(([name, Icon], i) => (
+      {preview.map(([name, id, unit, Icon], i) => (
         <button
           className="checkrow"
           key={name}
@@ -46,7 +48,9 @@ export default function Demo() {
           onClick={() => setDone(done.map((v, j) => (i === j ? !v : v)))}
         >
           <Icon size={21} />
-          <span>{name}</span>
+          <span>
+            {name} {byId.get(id)!.target.toLocaleString("en-US")} {unit}
+          </span>
           <span className="tick">
             {done[i] && <Check size={17} strokeWidth={3} />}
           </span>

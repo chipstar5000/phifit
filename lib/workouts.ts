@@ -5,7 +5,7 @@ export const PERFECT_DAYS = 5;
 export const rules =
   "Three workout days hit the weekly goal. Five make a perfect week and earn a token when the week closes.";
 export const workoutExample =
-  "Run 1 mile and do 50 push-ups on the same day. Each is half a workout, so together they earn one point.";
+  "Walking 9 holes of golf gets you to 75%. Add 25 push-ups that same day to earn the full point.";
 
 export type Activity = {
   id: string;
@@ -16,15 +16,15 @@ export type Activity = {
 };
 const catalog = [
   ["run", "Running", 2, "mi", "Favorites"],
-  ["bike", "Cycling", 5, "mi", "Favorites"],
+  ["bike", "Cycling", 7, "mi", "Favorites"],
   ["ruck", "Rucking", 2, "mi", "Favorites"],
   ["push", "Push-ups", 100, "reps", "Favorites"],
   ["squat", "Air squats", 200, "reps", "Favorites"],
   ["swim", "Swimming", 1000, "yd or m", "Favorites"],
-  ["golf", "Walking golf", 9, "holes", "Favorites"],
+  ["golf", "Walking golf", 12, "holes", "Favorites"],
   ["sit", "Sit-ups", 100, "reps", "Favorites"],
   ["lift", "Lifting", 40, "min", "Favorites"],
-  ["walk", "Brisk walking", 3, "mi", "Outdoors & cardio"],
+  ["walk", "Brisk walking", 4, "mi", "Outdoors & cardio"],
   ["hike", "Hiking", 45, "min", "Outdoors & cardio"],
   ["row", "Rowing machine", 5000, "m", "Outdoors & cardio"],
   ["stairs", "Stair climber", 20, "min", "Outdoors & cardio"],
